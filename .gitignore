@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+wifi_secrets.py
+# MicroPython images are large and downloadable from micropython.org
+firmware/
+*~
