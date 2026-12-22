@@ -3,7 +3,7 @@ if(NOT EXISTS "${CMAKE_CURRENT_LIST_DIR}/wifi_secrets.h")
 endif()
 
 idf_component_register(
-    SRCS "main.c" "wifi.c" "hl2_discovery.c" "hl2_proto.c"
+    SRCS "main.c" "wifi.c" "hl2_discovery.c" "hl2_proto.c" "hl2_stream.c"
     INCLUDE_DIRS "."
     PRIV_REQUIRES esp_wifi esp_netif esp_event esp_timer nvs_flash lwip log
 )

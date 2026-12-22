@@ -11,3 +11,4 @@ hl2host/sdkconfig.old
 hl2host/managed_components/
 hl2host/main/wifi_secrets.h
 hl2host/test/test_hl2_proto
+hl2host/test/golden_ep6.bin

@@ -1,0 +1,17 @@
+#pragma once
+
+#include <stdint.h>
+
+#include "esp_err.h"
+#include "hl2_discovery.h"
+
+typedef struct {
+    uint32_t rx_freq_hz; // RX1 and TX frequency
+    hl2_rate_t rate;
+} hl2_stream_cfg_t;
+
+// Start the radio streaming to us, keep it fed with EP2 packets (one per
+// received EP6 packet at 48 kHz, so TX can later ride the same pacing), and
+// log packet rate, losses and signal statistics once a second.
+// Returns when the radio stops sending (ESP_ERR_TIMEOUT) or on socket error.
+esp_err_t hl2_stream_run(const hl2_radio_t *radio, const hl2_stream_cfg_t *cfg);
