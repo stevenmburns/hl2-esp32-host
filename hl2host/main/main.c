@@ -2,7 +2,10 @@
 
 #include <inttypes.h>
 
+#include "agc.h"
 #include "encoder.h"
+#include "esp_timer.h"
+#include "ssb_rx.h"
 #include "esp_log.h"
 #include "esp_system.h"
 #include "freertos/FreeRTOS.h"
@@ -73,9 +76,54 @@ static void on_streaming(void)
     ui_set_link(UI_LINK_STREAMING);
 }
 
+// ---- Receive audio (no audio output yet: measured and logged) -------------
+
+static ssb_rx_t s_ssb;
+static agc_t s_agc;
+static struct {
+    uint32_t samples, crossings;
+    float last, peak;
+    int64_t dsp_us;
+} s_audio;
+
+static ssb_mode_t mode_for(uint32_t hz)
+{
+    return hz >= 10000000 ? SSB_USB : SSB_LSB; // amateur convention
+}
+
+static void on_iq(const int32_t *iq, int n)
+{
+    static float audio[2 * 63 / SSB_DECIM + 2];
+    int64_t t0 = esp_timer_get_time();
+    ssb_rx_set_mode(&s_ssb, mode_for(get_freq_hz()));
+    int m = ssb_rx_process(&s_ssb, iq, n, audio, sizeof(audio) / sizeof(audio[0]));
+    agc_process(&s_agc, audio, m);
+    s_audio.dsp_us += esp_timer_get_time() - t0;
+    for (int k = 0; k < m; k++) {
+        if (s_audio.last < 0.0f && audio[k] >= 0.0f) {
+            s_audio.crossings++;
+        }
+        s_audio.last = audio[k];
+        float a = audio[k] < 0 ? -audio[k] : audio[k];
+        if (a > s_audio.peak) {
+            s_audio.peak = a;
+        }
+    }
+    s_audio.samples += m;
+}
+
 static void on_stats(const hl2_stream_stats_t *s)
 {
     ui_set_stream(s->pkt_per_s, s->lost, s->dbfs);
+    // Zero crossings per second over samples per second gives the tone
+    // frequency for a single tone (the fake HL2's carrier).
+    ESP_LOGI(TAG, "audio %s: %lu samp/s  ~%lu Hz  peak %.2f  AGC %+.0f dB  DSP %.1f%% of a core",
+             s_ssb.mode == SSB_USB ? "USB" : "LSB", (unsigned long)s_audio.samples,
+             (unsigned long)(s_audio.samples ? (uint64_t)s_audio.crossings * SSB_OUT_RATE / s_audio.samples : 0),
+             s_audio.peak, agc_gain_db(&s_agc), s_audio.dsp_us / 1e4);
+    s_audio.samples = s_audio.crossings = 0;
+    s_audio.peak = 0.0f;
+    s_audio.dsp_us = 0;
 }
 
 void app_main(void)
@@ -87,6 +135,8 @@ void app_main(void)
     tuning_init(&s_tune, DEFAULT_FREQ_HZ, 1);
     ui_set_freq(s_tune.freq_hz);
     ui_set_step(tuning_step_hz(&s_tune));
+    ssb_rx_init(&s_ssb, mode_for(s_tune.freq_hz), 300.0f, 2700.0f);
+    agc_init(&s_agc, SSB_OUT_RATE, 0.5f, 70.0f, 250.0f, 20.0f);
     const encoder_cb_t enc = {.on_turn = on_turn, .on_click = on_click};
     if (encoder_start(&enc) != ESP_OK) {
         ESP_LOGE(TAG, "encoder init failed; tuning is fixed");
@@ -119,6 +169,7 @@ static void radio_task(void *arg)
         .rate = HL2_RATE_48K,
         .on_streaming = on_streaming,
         .on_stats = on_stats,
+        .on_iq = on_iq,
     };
     for (;;) {
         hl2_radio_t radio;

@@ -13,3 +13,4 @@ hl2host/main/wifi_secrets.h
 hl2host/test/test_hl2_proto
 hl2host/test/golden_ep6.bin
 hl2host/test/test_tuning
+hl2host/test/test_ssb

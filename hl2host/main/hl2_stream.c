@@ -139,6 +139,9 @@ esp_err_t hl2_stream_run(const hl2_radio_t *radio, const hl2_stream_cfg_t *cfg)
                              (unsigned long)h.seq);
                 }
                 stats_add(&st, iq, h.n_samples);
+                if (cfg->on_iq) {
+                    cfg->on_iq(iq, h.n_samples);
+                }
                 if (++ep6_since_ep2 >= ep6_per_ep2) {
                     ep6_since_ep2 = 0;
                     // The register round-robin carries a new frequency within
