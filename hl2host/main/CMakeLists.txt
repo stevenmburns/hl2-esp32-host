@@ -1,0 +1,9 @@
+if(NOT EXISTS "${CMAKE_CURRENT_LIST_DIR}/wifi_secrets.h")
+    message(FATAL_ERROR "hl2host/main/wifi_secrets.h is missing: copy wifi_secrets.example.h to it and fill in your network")
+endif()
+
+idf_component_register(
+    SRCS "main.c" "wifi.c" "hl2_discovery.c" "hl2_proto.c"
+    INCLUDE_DIRS "."
+    PRIV_REQUIRES esp_wifi esp_netif esp_event esp_timer nvs_flash lwip log
+)

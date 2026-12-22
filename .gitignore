@@ -4,3 +4,10 @@ wifi_secrets.py
 # MicroPython images are large and downloadable from micropython.org
 firmware/
 *~
+# ESP-IDF build outputs and local config
+hl2host/build/
+hl2host/sdkconfig
+hl2host/sdkconfig.old
+hl2host/managed_components/
+hl2host/main/wifi_secrets.h
+hl2host/test/test_hl2_proto
