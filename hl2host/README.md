@@ -39,6 +39,24 @@ packet rate. Default wiring (SPI2 IOMUX pins), changeable in
 If the picture is mirrored, colour-swapped or inverted, flip the matching
 option in the same menu.
 
+## Tuning encoder (EC11 with push switch)
+
+Each detent steps the frequency; pressing the knob cycles the step
+(10 Hz, 100 Hz, 1 kHz, 10 kHz, 100 kHz), shown under the frequency. The
+internal pull-ups are used, so a bare encoder needs no resistors.
+
+| Bare 5-pin encoder | KY-040 style module | GPIO |
+|---|---|---|
+| A | CLK | 4 |
+| B | DT | 5 |
+| C (middle pin of the three) | GND | GND |
+| one switch pin | SW | 6 |
+| other switch pin | + | GND (bare) / 3V3 (module, not 5 V) |
+
+Options in `idf.py menuconfig` -> HL2 host hardware -> Tuning encoder: pins,
+"Reverse direction" if clockwise tunes down, and counts per detent (use 2 if
+one click moves two steps).
+
 ## Testing without the radio
 
 `tools/fake_hl2.py` stands in for the HL2 on the LAN (run it on a machine on
@@ -53,7 +71,8 @@ python3 tools/fake_hl2.py [--tone HZ] [--drop-every N]
 ## Tests
 
 Protocol packet helpers (`main/hl2_proto.c`) have host unit tests, checked
-against packets encoded by the independent Python fake:
+against packets encoded by the independent Python fake, and the tuning logic
+(`main/tuning.c`) has its own:
 
 ```
 make -C test

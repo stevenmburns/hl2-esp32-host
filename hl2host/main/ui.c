@@ -165,8 +165,8 @@ esp_err_t ui_init(void)
 
 static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 static struct {
-    bool freq_dirty, link_dirty, stream_dirty;
-    uint32_t freq_hz;
+    bool freq_dirty, link_dirty, stream_dirty, step_dirty;
+    uint32_t freq_hz, step_hz;
     ui_link_t link;
     float pkt_per_s, dbfs;
     uint32_t lost_per_s;
@@ -177,6 +177,14 @@ void ui_set_freq(uint32_t hz)
     taskENTER_CRITICAL(&s_mux);
     s_pending.freq_hz = hz;
     s_pending.freq_dirty = true;
+    taskEXIT_CRITICAL(&s_mux);
+}
+
+void ui_set_step(uint32_t hz)
+{
+    taskENTER_CRITICAL(&s_mux);
+    s_pending.step_hz = hz;
+    s_pending.step_dirty = true;
     taskEXIT_CRITICAL(&s_mux);
 }
 
@@ -203,6 +211,15 @@ static void draw_freq(uint32_t hz)
     // 14200000 -> "14.200.000"
     lv_label_set_text_fmt(s_freq, "%lu.%03lu.%03lu", (unsigned long)(hz / 1000000),
                           (unsigned long)(hz / 1000 % 1000), (unsigned long)(hz % 1000));
+}
+
+static void draw_step(uint32_t hz)
+{
+    if (hz >= 1000) {
+        lv_label_set_text_fmt(s_unit, "MHz    step %lu kHz", (unsigned long)(hz / 1000));
+    } else {
+        lv_label_set_text_fmt(s_unit, "MHz    step %lu Hz", (unsigned long)hz);
+    }
 }
 
 static void draw_link(ui_link_t link)
@@ -245,10 +262,13 @@ static void apply_timer(lv_timer_t *t)
     (void)t;
     taskENTER_CRITICAL(&s_mux);
     typeof(s_pending) p = s_pending;
-    s_pending.freq_dirty = s_pending.link_dirty = s_pending.stream_dirty = false;
+    s_pending.freq_dirty = s_pending.link_dirty = s_pending.stream_dirty = s_pending.step_dirty = false;
     taskEXIT_CRITICAL(&s_mux);
     if (p.freq_dirty) {
         draw_freq(p.freq_hz);
+    }
+    if (p.step_dirty) {
+        draw_step(p.step_hz);
     }
     if (p.link_dirty) {
         draw_link(p.link);

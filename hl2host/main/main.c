@@ -2,6 +2,7 @@
 
 #include <inttypes.h>
 
+#include "encoder.h"
 #include "esp_log.h"
 #include "esp_system.h"
 #include "freertos/FreeRTOS.h"
@@ -10,6 +11,7 @@
 #include "hl2_stream.h"
 #include "lwip/inet.h"
 #include "nvs_flash.h"
+#include "tuning.h"
 #include "ui.h"
 #include "wifi.h"
 
@@ -33,6 +35,39 @@ static void log_radio(const hl2_radio_t *r)
 
 static void radio_task(void *arg);
 
+// VFO: written by the encoder task (core 0), read by the radio task (core 1).
+static portMUX_TYPE s_tune_mux = portMUX_INITIALIZER_UNLOCKED;
+static tuning_t s_tune;
+
+static uint32_t get_freq_hz(void)
+{
+    taskENTER_CRITICAL(&s_tune_mux);
+    uint32_t hz = s_tune.freq_hz;
+    taskEXIT_CRITICAL(&s_tune_mux);
+    return hz;
+}
+
+static void on_turn(int32_t detents)
+{
+    taskENTER_CRITICAL(&s_tune_mux);
+    bool changed = tuning_turn(&s_tune, detents);
+    uint32_t hz = s_tune.freq_hz;
+    taskEXIT_CRITICAL(&s_tune_mux);
+    if (changed) {
+        ui_set_freq(hz);
+    }
+}
+
+static void on_click(void)
+{
+    taskENTER_CRITICAL(&s_tune_mux);
+    tuning_next_step(&s_tune);
+    uint32_t step = tuning_step_hz(&s_tune);
+    taskEXIT_CRITICAL(&s_tune_mux);
+    ui_set_step(step);
+    ESP_LOGI(TAG, "tuning step %lu Hz", (unsigned long)step);
+}
+
 static void on_streaming(void)
 {
     ui_set_link(UI_LINK_STREAMING);
@@ -49,7 +84,13 @@ void app_main(void)
     if (ui_init() != ESP_OK) {
         ESP_LOGE(TAG, "display init failed; continuing without it");
     }
-    ui_set_freq(DEFAULT_FREQ_HZ);
+    tuning_init(&s_tune, DEFAULT_FREQ_HZ, 1);
+    ui_set_freq(s_tune.freq_hz);
+    ui_set_step(tuning_step_hz(&s_tune));
+    const encoder_cb_t enc = {.on_turn = on_turn, .on_click = on_click};
+    if (encoder_start(&enc) != ESP_OK) {
+        ESP_LOGE(TAG, "encoder init failed; tuning is fixed");
+    }
 
     // Network and DSP work runs pinned to core 1, away from the WiFi driver
     // on core 0.
@@ -74,7 +115,7 @@ static void radio_task(void *arg)
     uint32_t subnet_bcast = link.ip | ~link.netmask;
 
     const hl2_stream_cfg_t cfg = {
-        .rx_freq_hz = DEFAULT_FREQ_HZ,
+        .get_freq_hz = get_freq_hz,
         .rate = HL2_RATE_48K,
         .on_streaming = on_streaming,
         .on_stats = on_stats,

@@ -13,7 +13,7 @@ typedef struct {
 } hl2_stream_stats_t;
 
 typedef struct {
-    uint32_t rx_freq_hz; // RX1 and TX frequency
+    uint32_t (*get_freq_hz)(void); // RX1 and TX frequency; polled, safe to change any time
     hl2_rate_t rate;
     void (*on_streaming)(void);                         // first data arrived (optional)
     void (*on_stats)(const hl2_stream_stats_t *stats);  // once a second (optional)

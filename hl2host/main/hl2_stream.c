@@ -82,8 +82,9 @@ esp_err_t hl2_stream_run(const hl2_radio_t *radio, const hl2_stream_cfg_t *cfg)
 {
     link_t l = {.dst = {.sin_family = AF_INET, .sin_port = htons(HL2_UDP_PORT), .sin_addr.s_addr = radio->ip}};
     l.regs[0] = (hl2_cc_t){HL2_REG_CONFIG, hl2_cc_config(cfg->rate, N_RX, true)};
-    l.regs[1] = (hl2_cc_t){HL2_REG_RX1_FREQ, cfg->rx_freq_hz};
-    l.regs[2] = (hl2_cc_t){HL2_REG_TX_FREQ, cfg->rx_freq_hz};
+    uint32_t freq_hz = cfg->get_freq_hz();
+    l.regs[1] = (hl2_cc_t){HL2_REG_RX1_FREQ, freq_hz};
+    l.regs[2] = (hl2_cc_t){HL2_REG_TX_FREQ, freq_hz};
     uint32_t rate_hz = RATE_HZ[cfg->rate];
     // One EP2 per EP6 at 48 kHz; at higher RX rates EP6 arrives faster than
     // the radio consumes 48 kHz TX samples, so send proportionally fewer.
@@ -103,7 +104,7 @@ esp_err_t hl2_stream_run(const hl2_radio_t *radio, const hl2_stream_cfg_t *cfg)
     }
     send_start(&l, true);
     ESP_LOGI(TAG, "streaming requested: %lu Hz, RX %lu Hz", (unsigned long)rate_hz,
-             (unsigned long)cfg->rx_freq_hz);
+             (unsigned long)freq_hz);
 
     static uint8_t buf[1500];
     static int32_t iq[2 * 2 * 63 * N_RX];
@@ -140,6 +141,10 @@ esp_err_t hl2_stream_run(const hl2_radio_t *radio, const hl2_stream_cfg_t *cfg)
                 stats_add(&st, iq, h.n_samples);
                 if (++ep6_since_ep2 >= ep6_per_ep2) {
                     ep6_since_ep2 = 0;
+                    // The register round-robin carries a new frequency within
+                    // two EP2 packets (about 3 ms).
+                    freq_hz = cfg->get_freq_hz();
+                    l.regs[1].data = l.regs[2].data = freq_hz;
                     send_ep2(&l);
                 }
             } else {

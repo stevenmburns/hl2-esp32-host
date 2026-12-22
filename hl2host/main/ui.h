@@ -18,5 +18,7 @@ esp_err_t ui_init(void);
 // All setters are safe to call from any task.
 void ui_set_freq(uint32_t hz);
 void ui_set_link(ui_link_t link);
+// Tuning step, shown under the frequency.
+void ui_set_step(uint32_t hz);
 // Once-a-second stream figures; dbfs below -150 hides the level.
 void ui_set_stream(float pkt_per_s, uint32_t lost_per_s, float dbfs);

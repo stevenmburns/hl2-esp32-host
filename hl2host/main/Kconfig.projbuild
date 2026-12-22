@@ -46,4 +46,28 @@ menu "HL2 host hardware"
                 also flipped, this rotates it 180 degrees).
     endmenu
 
+    menu "Tuning encoder"
+        config HL2_ENC_PIN_A
+            int "A (CLK) GPIO"
+            default 4
+        config HL2_ENC_PIN_B
+            int "B (DT) GPIO"
+            default 5
+        config HL2_ENC_PIN_SW
+            int "Push switch (SW) GPIO"
+            default 6
+        config HL2_ENC_COUNTS_PER_DETENT
+            int "Quadrature counts per detent"
+            range 1 8
+            default 4
+            help
+                Most EC11 encoders go through a full A/B cycle (4 counts)
+                per click. Use 2 if one click moves two steps.
+        config HL2_ENC_REVERSE
+            bool "Reverse direction"
+            default n
+            help
+                Turn on if clockwise tunes down (same as swapping A and B).
+    endmenu
+
 endmenu
