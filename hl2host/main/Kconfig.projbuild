@@ -46,6 +46,18 @@ menu "HL2 host hardware"
                 also flipped, this rotates it 180 degrees).
     endmenu
 
+    menu "Audio output (I2S)"
+        config HL2_I2S_PIN_BCLK
+            int "BCLK GPIO"
+            default 40
+        config HL2_I2S_PIN_WS
+            int "LRC / WS GPIO"
+            default 41
+        config HL2_I2S_PIN_DOUT
+            int "Data out (amp DIN) GPIO"
+            default 42
+    endmenu
+
     menu "Tuning encoder"
         config HL2_ENC_PIN_A
             int "A (CLK) GPIO"

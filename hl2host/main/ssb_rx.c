@@ -3,6 +3,7 @@
 #include <math.h>
 #include <string.h>
 
+#include "dsp_dot.h"
 #include "fir_design.h"
 
 #define KAISER_BETA(db) (0.1102 * ((db) - 8.7))
@@ -42,24 +43,6 @@ void ssb_rx_set_mode(ssb_rx_t *s, ssb_mode_t mode)
     }
 }
 
-// Dot product with four independent accumulators: one running sum would
-// make every multiply-add wait for the previous one (FPU latency).
-static inline float dot(const float *a, const float *b, int n)
-{
-    float s0 = 0.0f, s1 = 0.0f, s2 = 0.0f, s3 = 0.0f;
-    int k = 0;
-    for (; k + 4 <= n; k += 4) {
-        s0 += a[k] * b[k];
-        s1 += a[k + 1] * b[k + 1];
-        s2 += a[k + 2] * b[k + 2];
-        s3 += a[k + 3] * b[k + 3];
-    }
-    for (; k < n; k++) {
-        s0 += a[k] * b[k];
-    }
-    return (s0 + s1) + (s2 + s3);
-}
-
 // Push one sample into a doubled delay line of length n; afterwards
 // line[pos .. pos+n-1] holds the newest .. oldest samples.
 static inline int push(float *line, int n, int pos, float v)
@@ -83,14 +66,14 @@ int ssb_rx_process(ssb_rx_t *s, const int32_t *iq, int n_in, float *audio, int a
         }
         s->dec_phase = 0;
 
-        float di = dot(s->dec_h, s->dec_i + pos, SSB_DEC_TAPS);
-        float dq = dot(s->dec_h, s->dec_q + pos, SSB_DEC_TAPS);
+        float di = dsp_dot(s->dec_h, s->dec_i + pos, SSB_DEC_TAPS);
+        float dq = dsp_dot(s->dec_h, s->dec_q + pos, SSB_DEC_TAPS);
 
         int bp = push(s->bpf_i, SSB_BPF_TAPS, s->bpf_pos, di);
         push(s->bpf_q, SSB_BPF_TAPS, s->bpf_pos, dq);
         s->bpf_pos = bp;
         // Re(h * x) = hr.xi - hi.xq
-        float y = dot(s->bpf_hr, s->bpf_i + bp, SSB_BPF_TAPS) - dot(s->bpf_hi, s->bpf_q + bp, SSB_BPF_TAPS);
+        float y = dsp_dot(s->bpf_hr, s->bpf_i + bp, SSB_BPF_TAPS) - dsp_dot(s->bpf_hi, s->bpf_q + bp, SSB_BPF_TAPS);
         if (n_out < audio_cap) {
             audio[n_out++] = y;
         }

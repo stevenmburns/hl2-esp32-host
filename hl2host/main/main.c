@@ -3,8 +3,10 @@
 #include <inttypes.h>
 
 #include "agc.h"
+#include "audio_out.h"
 #include "encoder.h"
 #include "esp_timer.h"
+#include "resamp.h"
 #include "ssb_rx.h"
 #include "esp_log.h"
 #include "esp_system.h"
@@ -76,14 +78,18 @@ static void on_streaming(void)
     ui_set_link(UI_LINK_STREAMING);
 }
 
-// ---- Receive audio (no audio output yet: measured and logged) -------------
+// ---- Receive audio ----------------------------------------------------------
+// I/Q 48k -> SSB demod 8k -> AGC -> resampler (trimmed to the I2S clock) -> I2S 48k
 
 static ssb_rx_t s_ssb;
 static agc_t s_agc;
+static resamp_t s_rs;
+static drift_ctl_t s_drift;
+static bool s_audio_ok;
 static struct {
     uint32_t samples, crossings;
     float last, peak;
-    int64_t dsp_us;
+    int64_t dsp_us, t_ctl;
 } s_audio;
 
 static ssb_mode_t mode_for(uint32_t hz)
@@ -94,10 +100,25 @@ static ssb_mode_t mode_for(uint32_t hz)
 static void on_iq(const int32_t *iq, int n)
 {
     static float audio[2 * 63 / SSB_DECIM + 2];
+    static float out[(2 * 63 / SSB_DECIM + 2) * (AUDIO_OUT_RATE / SSB_OUT_RATE) + 4];
     int64_t t0 = esp_timer_get_time();
     ssb_rx_set_mode(&s_ssb, mode_for(get_freq_hz()));
     int m = ssb_rx_process(&s_ssb, iq, n, audio, sizeof(audio) / sizeof(audio[0]));
     agc_process(&s_agc, audio, m);
+    if (s_audio_ok) {
+        int q = resamp_process(&s_rs, audio, m, out, sizeof(out) / sizeof(out[0]));
+        audio_out_write(out, q);
+        if (audio_out_playing()) {
+            double dt = s_audio.t_ctl ? (t0 - s_audio.t_ctl) / 1e6 : 0.0;
+            resamp_set_trim_ppm(&s_rs, drift_ctl_update(&s_drift, audio_out_fill(), dt));
+        } else {
+            // (Re)filling after start-up or an underrun: start the loop afresh.
+            drift_ctl_init(&s_drift, AUDIO_OUT_RATE, AUDIO_OUT_TARGET_FILL, AUDIO_DRIFT_AVG_S, AUDIO_DRIFT_SETTLE_S,
+                       AUDIO_DRIFT_LIMIT_PPM);
+            resamp_set_trim_ppm(&s_rs, 0.0);
+        }
+        s_audio.t_ctl = t0;
+    }
     s_audio.dsp_us += esp_timer_get_time() - t0;
     for (int k = 0; k < m; k++) {
         if (s_audio.last < 0.0f && audio[k] >= 0.0f) {
@@ -117,10 +138,14 @@ static void on_stats(const hl2_stream_stats_t *s)
     ui_set_stream(s->pkt_per_s, s->lost, s->dbfs);
     // Zero crossings per second over samples per second gives the tone
     // frequency for a single tone (the fake HL2's carrier).
-    ESP_LOGI(TAG, "audio %s: %lu samp/s  ~%lu Hz  peak %.2f  AGC %+.0f dB  DSP %.1f%% of a core",
+    audio_out_stats_t ao = audio_out_stats();
+    ESP_LOGI(TAG,
+             "audio %s: %lu samp/s  ~%lu Hz  peak %.2f  AGC %+.0f dB  DSP %.1f%%  |  I2S fill %lu  trim %+.1f ppm  "
+             "underruns %lu  overruns %lu",
              s_ssb.mode == SSB_USB ? "USB" : "LSB", (unsigned long)s_audio.samples,
              (unsigned long)(s_audio.samples ? (uint64_t)s_audio.crossings * SSB_OUT_RATE / s_audio.samples : 0),
-             s_audio.peak, agc_gain_db(&s_agc), s_audio.dsp_us / 1e4);
+             s_audio.peak, agc_gain_db(&s_agc), s_audio.dsp_us / 1e4, (unsigned long)audio_out_fill(), s_drift.ppm,
+             (unsigned long)ao.underruns, (unsigned long)ao.overruns);
     s_audio.samples = s_audio.crossings = 0;
     s_audio.peak = 0.0f;
     s_audio.dsp_us = 0;
@@ -137,6 +162,13 @@ void app_main(void)
     ui_set_step(tuning_step_hz(&s_tune));
     ssb_rx_init(&s_ssb, mode_for(s_tune.freq_hz), 300.0f, 2700.0f);
     agc_init(&s_agc, SSB_OUT_RATE, 0.5f, 70.0f, 250.0f, 20.0f);
+    resamp_init(&s_rs, SSB_OUT_RATE, AUDIO_OUT_RATE);
+    drift_ctl_init(&s_drift, AUDIO_OUT_RATE, AUDIO_OUT_TARGET_FILL, AUDIO_DRIFT_AVG_S, AUDIO_DRIFT_SETTLE_S,
+                       AUDIO_DRIFT_LIMIT_PPM);
+    s_audio_ok = audio_out_start() == ESP_OK;
+    if (!s_audio_ok) {
+        ESP_LOGE(TAG, "audio output init failed; continuing without it");
+    }
     const encoder_cb_t enc = {.on_turn = on_turn, .on_click = on_click};
     if (encoder_start(&enc) != ESP_OK) {
         ESP_LOGE(TAG, "encoder init failed; tuning is fixed");
