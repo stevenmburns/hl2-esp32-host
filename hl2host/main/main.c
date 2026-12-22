@@ -10,6 +10,7 @@
 #include "hl2_stream.h"
 #include "lwip/inet.h"
 #include "nvs_flash.h"
+#include "ui.h"
 #include "wifi.h"
 
 static const char *TAG = "hl2host";
@@ -32,8 +33,24 @@ static void log_radio(const hl2_radio_t *r)
 
 static void radio_task(void *arg);
 
+static void on_streaming(void)
+{
+    ui_set_link(UI_LINK_STREAMING);
+}
+
+static void on_stats(const hl2_stream_stats_t *s)
+{
+    ui_set_stream(s->pkt_per_s, s->lost, s->dbfs);
+}
+
 void app_main(void)
 {
+    // The display is optional: the radio keeps working without it.
+    if (ui_init() != ESP_OK) {
+        ESP_LOGE(TAG, "display init failed; continuing without it");
+    }
+    ui_set_freq(DEFAULT_FREQ_HZ);
+
     // Network and DSP work runs pinned to core 1, away from the WiFi driver
     // on core 0.
     xTaskCreatePinnedToCore(radio_task, "radio", 8192, NULL, 10, NULL, 1);
@@ -56,17 +73,24 @@ static void radio_task(void *arg)
     }
     uint32_t subnet_bcast = link.ip | ~link.netmask;
 
-    const hl2_stream_cfg_t cfg = {.rx_freq_hz = DEFAULT_FREQ_HZ, .rate = HL2_RATE_48K};
+    const hl2_stream_cfg_t cfg = {
+        .rx_freq_hz = DEFAULT_FREQ_HZ,
+        .rate = HL2_RATE_48K,
+        .on_streaming = on_streaming,
+        .on_stats = on_stats,
+    };
     for (;;) {
         hl2_radio_t radio;
         err = hl2_discover(subnet_bcast, 1000, &radio);
         if (err != ESP_OK) {
+            ui_set_link(UI_LINK_SEARCHING);
             ESP_LOGI(TAG, "no reply to discovery yet");
             vTaskDelay(pdMS_TO_TICKS(2000));
             continue;
         }
         log_radio(&radio);
         if (radio.info.status == 0x03) {
+            ui_set_link(UI_LINK_BUSY);
             ESP_LOGW(TAG, "radio is busy with another host; waiting");
             vTaskDelay(pdMS_TO_TICKS(5000));
             continue;

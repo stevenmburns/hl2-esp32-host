@@ -21,6 +21,24 @@ idf.py -p /dev/ttyACM0 flash monitor                 # Ctrl+] exits monitor
 The HL2 must be reachable from the ESP32's WiFi network (HL2 wired into the
 same router). Discovery is sent to 255.255.255.255 and the subnet broadcast.
 
+## Round display (GC9A01, 240x240, SPI)
+
+Shows the frequency, link state, signal level (with an S-meter arc) and
+packet rate. Default wiring (SPI2 IOMUX pins), changeable in
+`idf.py menuconfig` -> HL2 host hardware:
+
+| Display | GPIO |
+|---|---|
+| SCL (SPI clock) | 12 |
+| SDA (SPI data) | 11 |
+| CS | 10 |
+| DC | 9 |
+| RST | 14 |
+| VCC / GND | 3V3 / GND |
+
+If the picture is mirrored, colour-swapped or inverted, flip the matching
+option in the same menu.
+
 ## Testing without the radio
 
 `tools/fake_hl2.py` stands in for the HL2 on the LAN (run it on a machine on

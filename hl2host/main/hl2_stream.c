@@ -127,6 +127,9 @@ esp_err_t hl2_stream_run(const hl2_radio_t *radio, const hl2_stream_cfg_t *cfg)
                 if (!streaming) {
                     streaming = true;
                     ESP_LOGI(TAG, "data flowing after %lu START packet(s)", (unsigned long)starts);
+                    if (cfg->on_streaming) {
+                        cfg->on_streaming();
+                    }
                 }
                 uint32_t expected = seq.next, resets = seq.resets;
                 hl2_seq_update(&seq, h.seq);
@@ -172,6 +175,15 @@ esp_err_t hl2_stream_run(const hl2_radio_t *radio, const hl2_stream_cfg_t *cfg)
                      (long)(int32_t)(seq.lost - last_lost), (unsigned long)seq.lost,
                      (unsigned long)(seq.late - last_late), (unsigned long)seq.resets, (unsigned long)bad,
                      (l.sent - last_sent) / dt, (unsigned long)l.send_errors, l.last_errno, dbfs, freq);
+            if (cfg->on_stats) {
+                const hl2_stream_stats_t out = {
+                    .pkt_per_s = pk / dt,
+                    .lost = (int32_t)(seq.lost - last_lost) > 0 ? seq.lost - last_lost : 0,
+                    .dbfs = dbfs,
+                    .freq_hz = freq,
+                };
+                cfg->on_stats(&out);
+            }
             last_packets = seq.packets;
             last_lost = seq.lost;
             last_sent = l.sent;

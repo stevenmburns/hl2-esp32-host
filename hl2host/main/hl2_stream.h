@@ -6,8 +6,17 @@
 #include "hl2_discovery.h"
 
 typedef struct {
+    float pkt_per_s;
+    uint32_t lost;  // in the last second
+    float dbfs;     // mean signal power, -999 if no samples
+    float freq_hz;  // power-weighted mean frequency offset
+} hl2_stream_stats_t;
+
+typedef struct {
     uint32_t rx_freq_hz; // RX1 and TX frequency
     hl2_rate_t rate;
+    void (*on_streaming)(void);                         // first data arrived (optional)
+    void (*on_stats)(const hl2_stream_stats_t *stats);  // once a second (optional)
 } hl2_stream_cfg_t;
 
 // Start the radio streaming to us, keep it fed with EP2 packets (one per
