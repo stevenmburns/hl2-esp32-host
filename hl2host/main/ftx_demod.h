@@ -33,3 +33,8 @@ void ftx_demod_load(ftx_demod_t *d, const float *audio, int n);
 // the start of the audio). On success fills msg and the refined f0 and t0.
 bool ftx_demod_decode(ftx_demod_t *d, ftx_proto_t proto, float f0_hz, float t0_s, int ldpc_iterations,
                       ftx_message_t *msg, float *f0_out, float *t0_out, int *ldpc_errors);
+
+// Experimental: bit metric (-1, the default: 0 for FT8, 1 for FT4; 0: dB
+// differences, as ft8_lib; 1: amplitude differences; 2: log-likelihoods
+// against the noise, times scale; 3: those, rescaled like 0).
+void ftx_demod_set_metric(int metric, float scale);

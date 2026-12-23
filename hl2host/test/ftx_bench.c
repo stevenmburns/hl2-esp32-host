@@ -22,6 +22,7 @@
 #include <string.h>
 
 #include "fir_design.h"
+#include "ftx_demod.h"
 #include "ftx_rx.h"
 #include "ftx_synth.h"
 #include "ssb_rx.h"
@@ -201,6 +202,10 @@ static int recordings(const char *dir, double min_recall, const char *iq_path)
     ftx_rx_t *rx = ftx_rx_create(native ? 12000 : RATE);
     if (getenv("FTX_BENCH_DEMOD")) {
         ftx_rx_set_demod(rx, atoi(getenv("FTX_BENCH_DEMOD")));
+    }
+    if (getenv("FTX_BENCH_METRIC")) {
+        ftx_demod_set_metric(atoi(getenv("FTX_BENCH_METRIC")),
+                             getenv("FTX_BENCH_SCALE") ? (float)atof(getenv("FTX_BENCH_SCALE")) : 1.0f);
     }
     if (getenv("FTX_BENCH_PASSES")) {
         ftx_rx_set_passes(rx, atoi(getenv("FTX_BENCH_PASSES")));

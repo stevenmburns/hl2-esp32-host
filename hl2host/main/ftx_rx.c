@@ -21,8 +21,12 @@ static int64_t now_us(void) { return (int64_t)clock() * 1000000 / CLOCKS_PER_SEC
 #include "ftx_subtract.h"
 
 // Decoder settings, as in ft8_lib's reference decoder.
+#ifndef MIN_SCORE
 #define MIN_SCORE 10
+#endif
+#ifndef MAX_CANDIDATES
 #define MAX_CANDIDATES 140
+#endif
 #define LDPC_ITERATIONS 25
 #define TIME_OSR 2
 #define FREQ_OSR 2

@@ -205,6 +205,20 @@ static inline double tone_pow(const ftx_demod_t *d, int k, int a, int b)
     return re * re + im * im;
 }
 
+static int s_metric = -1; // -1: per protocol
+static float s_scale = 1.0f;
+void ftx_demod_set_metric(int metric, float scale)
+{
+    s_metric = metric;
+    s_scale = scale;
+}
+
+static int cmp_float(const void *a, const void *b)
+{
+    float x = *(const float *)a, y = *(const float *)b;
+    return (x > y) - (x < y);
+}
+
 static void pack_bits(const uint8_t *bits, int n, uint8_t *packed)
 {
     memset(packed, 0, (size_t)(n + 7) / 8);
@@ -262,16 +276,54 @@ bool ftx_demod_decode(ftx_demod_t *d, ftx_proto_t proto, float f0_hz, float t0_s
     // Demodulate at the best alignment.
     prefix(d, &L, best_df, q0, span);
     float log174[FTX_LDPC_N];
+    float pw[MAX_NN][MAX_TONES]; // data symbols' tone powers (gray order)
+    float sorted[MAX_NN * MAX_TONES];
+    // On the recordings: dB differences for FT8 (logs keep a strong
+    // neighbour from swamping a symbol), amplitude differences for FT4.
+    const int metric = s_metric >= 0 ? s_metric : proto == FTX_FT4 ? 1 : 0;
     for (int k = 0; k < L.nd; k++) {
         int s = L.data_sym[k];
         int a = best_p - q0 + s * L.sps, b = a + L.sps;
+        for (int j = 0; j < L.n_tones; j++) {
+            pw[k][j] = (float)tone_pow(d, L.gray[j], a, b);
+            sorted[k * L.n_tones + j] = pw[k][j];
+        }
+    }
+    // Noise power per tone: the median tone power (most tones of a symbol
+    // hold only noise), over ln 2 for the median of an exponential.
+    float noise = 1.0f;
+    if (metric >= 2) {
+        int nt = L.nd * L.n_tones;
+        qsort(sorted, (size_t)nt, sizeof(float), cmp_float);
+        noise = sorted[nt / 2] / 0.6931f + 1e-30f;
+    }
+    for (int k = 0; k < L.nd; k++) {
         float s2[MAX_TONES];
         for (int j = 0; j < L.n_tones; j++) {
-            s2[j] = 10.0f * log10f((float)tone_pow(d, L.gray[j], a, b) + 1e-30f);
+            s2[j] = metric == 0   ? 10.0f * log10f(pw[k][j] + 1e-30f)
+                    : metric == 1 ? sqrtf(pw[k][j])
+                                    : pw[k][j] / noise;
         }
         for (int bit = 0; bit < L.bits; bit++) {
             int mask = 1 << (L.bits - 1 - bit);
             float on = -1e30f, off = -1e30f;
+            if (metric >= 2) { // log-sum-exp, relative to the largest
+                float mx = s2[0];
+                for (int j = 1; j < L.n_tones; j++) {
+                    mx = s2[j] > mx ? s2[j] : mx;
+                }
+                double son = 0.0, soff = 0.0;
+                for (int j = 0; j < L.n_tones; j++) {
+                    double e = exp((double)(s2[j] - mx));
+                    if (j & mask) {
+                        son += e;
+                    } else {
+                        soff += e;
+                    }
+                }
+                log174[L.bits * k + bit] = (float)(log(son + 1e-300) - log(soff + 1e-300)) * s_scale;
+                continue;
+            }
             for (int j = 0; j < L.n_tones; j++) {
                 if (j & mask) {
                     on = s2[j] > on ? s2[j] : on;
@@ -281,6 +333,9 @@ bool ftx_demod_decode(ftx_demod_t *d, ftx_proto_t proto, float f0_hz, float t0_s
             }
             log174[L.bits * k + bit] = on - off;
         }
+    }
+    if (metric == 2) {
+        goto ldpc; // exact likelihoods: no rescaling
     }
     // As ft8_lib: scale to a fixed variance.
     float sum = 0.0f, sum2 = 0.0f;
@@ -296,7 +351,7 @@ bool ftx_demod_decode(ftx_demod_t *d, ftx_proto_t proto, float f0_hz, float t0_s
     for (int i = 0; i < FTX_LDPC_N; i++) {
         log174[i] *= g;
     }
-
+ldpc:;
     uint8_t plain[FTX_LDPC_N];
     int errors = 0;
     bp_decode(log174, ldpc_iterations, plain, &errors);
