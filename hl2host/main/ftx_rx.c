@@ -13,6 +13,7 @@ static int64_t now_us(void) { return (int64_t)clock() * 1000000 / CLOCKS_PER_SEC
 #endif
 
 #include <common/monitor.h>
+#include <ft8/constants.h>
 #include <ft8/decode.h>
 #include <ft8/encode.h>
 #include <ft8/message.h>
@@ -55,6 +56,27 @@ typedef struct {
     uint8_t age;
 } hash_entry_t;
 
+// ---- QSO history, for a priori decoding ------------------------------------
+// Messages between two plain callsigns (or a CQ) heard in the last
+// HIST_SLOTS slots, with the sender's frequency.
+
+#define HIST_MAX 128
+#define HIST_SLOTS 4
+#define MAX_HYP 128
+#define MAX_HYP_CAND 16 // hypotheses tried on one candidate
+
+typedef struct {
+    char to[12], de[12];
+    float f_de;
+    uint32_t slot;
+    uint8_t proto;
+} hist_t;
+
+typedef struct {
+    ftx_ap_t ap;
+    float f; // the sender's lowest tone, Hz
+} hyp_t;
+
 struct ftx_rx {
     monitor_t mon[2]; // indexed by ftx_proto_t
     int rate;
@@ -77,6 +99,11 @@ struct ftx_rx {
     float seen_f0[FTX_MAX_DECODES], seen_t0[FTX_MAX_DECODES]; // as decoded: for subtraction
     void (*yield)(void);
     hash_entry_t calls[HASH_SIZE];
+    bool ap_on;
+    uint32_t slot_no[2]; // slots decoded, per protocol
+    hist_t hist[HIST_MAX];
+    hyp_t hyp[MAX_HYP];
+    int n_hyp;
 };
 
 // ft8_lib's hash callbacks carry no context pointer, so the table in use is
@@ -180,6 +207,8 @@ void ftx_rx_set_demod(ftx_rx_t *rx, int mode)
     }
     rx->demod_mode = rx->demod ? mode : 0;
 }
+
+void ftx_rx_set_ap(ftx_rx_t *rx, bool on) { rx->ap_on = on; }
 
 void ftx_rx_set_passes(ftx_rx_t *rx, int passes) { rx->passes = passes < 1 ? 1 : passes; }
 
@@ -507,6 +536,133 @@ int ftx_rx_decode(ftx_rx_t *rx, ftx_proto_t proto, const float *audio, int n, ft
     return ftx_rx_decode_stream(rx, rx->own, out, max_out, stats, NULL, NULL);
 }
 
+// A plain callsign: capitals and digits, with a digit (whether it packs as
+// a standard one, ft8_lib's packer decides).
+static bool plain_call(const char *w)
+{
+    size_t n = strlen(w);
+    bool digit = false;
+    if (n < 3 || n > 11) {
+        return false;
+    }
+    for (size_t i = 0; i < n; i++) {
+        if (w[i] >= '0' && w[i] <= '9') {
+            digit = true;
+        } else if (w[i] < 'A' || w[i] > 'Z') {
+            return false;
+        }
+    }
+    return digit;
+}
+
+// Remember a decoded message, replacing the oldest entry when full.
+static void hist_add(ftx_rx_t *rx, ftx_proto_t proto, const char *text, float f)
+{
+    // The first two words.
+    char to[12], de[12];
+    const char *sp = strchr(text, ' ');
+    if (!sp || sp - text >= (int)sizeof(to)) {
+        return;
+    }
+    memcpy(to, text, (size_t)(sp - text));
+    to[sp - text] = '\0';
+    const char *w = sp + 1, *end = strchr(w, ' ');
+    size_t len = end ? (size_t)(end - w) : strlen(w);
+    if (len >= sizeof(de)) {
+        return;
+    }
+    memcpy(de, w, len);
+    de[len] = '\0';
+    if (!plain_call(de) || (strcmp(to, "CQ") != 0 && !plain_call(to))) {
+        return;
+    }
+    int slot = 0;
+    for (int i = 0; i < HIST_MAX; i++) {
+        if (rx->hist[i].to[0] == '\0') {
+            slot = i;
+            break;
+        }
+        if (rx->hist[i].slot < rx->hist[slot].slot) {
+            slot = i;
+        }
+    }
+    hist_t *h = &rx->hist[slot];
+    snprintf(h->to, sizeof(h->to), "%s", to);
+    snprintf(h->de, sizeof(h->de), "%s", de);
+    h->f_de = f;
+    h->slot = rx->slot_no[proto];
+    h->proto = (uint8_t)proto;
+}
+
+static bool hist_recent(const ftx_rx_t *rx, const hist_t *h, ftx_proto_t proto)
+{
+    return h->to[0] != '\0' && h->proto == proto && rx->slot_no[proto] - h->slot <= HIST_SLOTS &&
+           rx->slot_no[proto] != h->slot;
+}
+
+// Where `call` last transmitted, or < 0 if not heard sending.
+static float hist_freq(const ftx_rx_t *rx, ftx_proto_t proto, const char *call)
+{
+    float f = -1.0f;
+    uint32_t best = 0;
+    for (int i = 0; i < HIST_MAX; i++) {
+        const hist_t *h = &rx->hist[i];
+        if (hist_recent(rx, h, proto) && strcmp(h->de, call) == 0 && (f < 0.0f || h->slot >= best)) {
+            f = h->f_de, best = h->slot;
+        }
+    }
+    return f;
+}
+
+// "to de ...": callsign fields and message type known; sent at f.
+static void hyp_add(ftx_rx_t *rx, ftx_proto_t proto, const char *to, const char *de, float f)
+{
+    if (rx->n_hyp >= MAX_HYP || f < 0.0f) {
+        return;
+    }
+    ftx_message_t m;
+    if (ftx_message_encode_std(&m, &s_hash_if, to, de, "RR73") != FTX_MESSAGE_RC_OK) {
+        return;
+    }
+    hyp_t *y = &rx->hyp[rx->n_hyp];
+    memset(y, 0, sizeof(*y));
+    // c28 r1 c28 r1 (bits 0-57) and i3 (74-76).
+    for (int i = 0; i < 77; i++) {
+        if (i < 58 || i >= 74) {
+            y->ap.mask[i / 8] |= (uint8_t)(0x80 >> (i % 8));
+        }
+    }
+    for (int i = 0; i < 10; i++) {
+        uint8_t b = proto == FTX_FT4 ? m.payload[i] ^ kFT4_XOR_sequence[i] : m.payload[i];
+        y->ap.bits[i] = b & y->ap.mask[i];
+    }
+    for (int k = 0; k < rx->n_hyp; k++) {
+        if (memcmp(&rx->hyp[k].ap, &y->ap, sizeof(y->ap)) == 0 && fabsf(rx->hyp[k].f - f) < 1.0f) {
+            return;
+        }
+    }
+    y->f = f;
+    rx->n_hyp++;
+}
+
+// What the last few slots' QSOs make likely in this one: a station that
+// called CQ calls again; in "A B ...", B sends to A again and A answers B
+// (on A's frequency, if A has been heard).
+static void hyp_build(ftx_rx_t *rx, ftx_proto_t proto)
+{
+    rx->n_hyp = 0;
+    for (int i = 0; i < HIST_MAX; i++) {
+        const hist_t *h = &rx->hist[i];
+        if (!hist_recent(rx, h, proto)) {
+            continue;
+        }
+        hyp_add(rx, proto, h->to, h->de, h->f_de);
+        if (strcmp(h->to, "CQ") != 0) {
+            hyp_add(rx, proto, h->de, h->to, hist_freq(rx, proto, h->to));
+        }
+    }
+}
+
 int ftx_rx_decode_stream(ftx_rx_t *rx, ftx_stream_t *s, ftx_decode_t *out, int max_out, ftx_stats_t *stats,
                          ftx_pass_cb_t cb, void *ctx)
 {
@@ -538,6 +694,10 @@ int ftx_rx_decode_stream(ftx_rx_t *rx, ftx_stream_t *s, ftx_decode_t *out, int m
     int n_seen = 0, n_out = 0, total_cand = 0, pass = 0;
     int64_t t_wf = 0, t_search = 0, t_noise = 0, t_decode = 0;
     s_active = rx;
+    rx->slot_no[proto]++;
+    if (rx->ap_on) {
+        hyp_build(rx, proto);
+    }
     const int64_t t_begin = now_us();
     bool out_of_time = false;
     for (pass = 0; pass < rx->passes; pass++) {
@@ -583,8 +743,19 @@ int ftx_rx_decode_stream(ftx_rx_t *rx, ftx_stream_t *s, ftx_decode_t *out, int m
             float f0 = cand_hz(cand, mon);
             float t0s = (cand->time_offset + (float)cand->time_sub / wf->time_osr - 1.0f) * mon->symbol_period;
             bool ok = rx->demod_mode != 2 && ftx_decode_candidate(wf, cand, LDPC_ITERATIONS, &msg, &st);
+            int ap_used = -1;
             if (!ok && rx->demod_mode) {
-                ok = ftx_demod_decode(rx->demod, proto, f0, t0s, LDPC_ITERATIONS, &msg, &f0, &t0s, &st.ldpc_errors);
+                // The hypotheses about a sender near this frequency.
+                ftx_ap_t ap[MAX_HYP_CAND];
+                int n_ap = 0;
+                const float tol = 2.0f / mon->symbol_period;
+                for (int k = 0; rx->ap_on && k < rx->n_hyp && n_ap < MAX_HYP_CAND; k++) {
+                    if (fabsf(rx->hyp[k].f - f0) <= tol) {
+                        ap[n_ap++] = rx->hyp[k].ap;
+                    }
+                }
+                ok = ftx_demod_decode_ap(rx->demod, proto, f0, t0s, LDPC_ITERATIONS, ap, n_ap, &msg, &f0, &t0s,
+                                         &st.ldpc_errors, &ap_used);
             }
             if (!ok) {
                 failed_now[n_failed_now++] = *cand;
@@ -606,6 +777,9 @@ int ftx_rx_decode_stream(ftx_rx_t *rx, ftx_stream_t *s, ftx_decode_t *out, int m
                 failed_now[n_failed_now++] = *cand;
                 continue;
             }
+            if (rx->ap_on) {
+                hist_add(rx, proto, text, f0);
+            }
             seen_cand[n_seen] = *cand;
             rx->seen_f0[n_seen] = f0;
             rx->seen_t0[n_seen] = t0s;
@@ -621,6 +795,7 @@ int ftx_rx_decode_stream(ftx_rx_t *rx, ftx_stream_t *s, ftx_decode_t *out, int m
             d->dt_s = t0s - 0.5f;
             d->score = cand->score;
             d->ldpc_errors = st.ldpc_errors;
+            d->ap = ap_used >= 0;
             d->snr_db = estimate_snr(wf, cand, &msg, rx->col_noise, bin_bw);
         }
         int64_t t4 = now_us();

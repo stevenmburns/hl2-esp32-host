@@ -98,12 +98,12 @@ FT4's, i.e. under a second after the slot ends.
 
 How well, against WSJT-X's own decodes (`jt9` at its deepest setting):
 
-| Recordings | slots | 1 pass | 3 passes | laptop, deep |
-|---|---|---|---|---|
-| ft8_lib's samples, FT8 | 22 | 71% | 82% | 91% |
-| HL2, 15 m FT8 (busy: ~41 signals a slot) | 59 | 52% | 76% | 87% |
-| HL2, 20 m FT8 (three recordings, 30-54 a slot) | 110 | 40-50% | 64-71% | 81-83% |
-| HL2, 20 m FT4 (three recordings) | 224 | 66-74% | 75-81% | 85-93% |
+| Recordings | slots | 1 pass | 3 passes | laptop, deep | + a priori |
+|---|---|---|---|---|---|
+| ft8_lib's samples, FT8 | 22 | 71% | 82% | 91% | 92% |
+| HL2, 15 m FT8 (busy: ~41 signals a slot) | 59 | 52% | 76% | 87% | 91% |
+| HL2, 20 m FT8 (three recordings, 30-54 a slot) | 110 | 40-50% | 64-71% | 81-83% | 87-90% |
+| HL2, 20 m FT4 (three recordings) | 224 | 66-74% | 75-81% | 85-93% | 87-95% |
 
 False decodes stay under 1% of the total. The board matches the laptop on
 the same audio played through the fake HL2 (15 m FT8: 70.9% vs 71.0% on
@@ -130,8 +130,21 @@ now (about 0.7 s a slot there, too slow for the board as written):
 Its extra decodes (1-2% of the total) are nearly all stations jt9 decodes
 in other slots of the same recording. `ftx_rx_set_demod`,
 `ftx_demod_set_osd`; in ftx_bench `FTX_BENCH_DEMOD=1 FTX_BENCH_OSD=2,20,1`.
-Still to try: a priori information (callsigns and messages expected from
-earlier slots).
+
+"+ a priori" adds decoding with known callsigns (`ftx_rx_set_ap`; in
+ftx_bench `FTX_BENCH_AP=1`, about 20% more time). The receiver keeps the
+QSOs heard in the last four slots: a station that called CQ is likely to
+call again on its frequency, and in "A B ..." B is likely to send to A
+again and A to answer B on A's frequency. A candidate near such a
+frequency that fails is decoded again with those two callsigns' 58 bits
+(and the message type) fixed, leaving the code far fewer bits to find.
+WSJT-X does this only for its own QSO partner, so a priori decodes find
+messages jt9 misses: a quarter of them (284 of 1106) are not in its list. They
+look real rather than false: none has a callsign jt9 never decoded, and of
+the 127 that carry a grid locator, 126 match the locator jt9 decoded for
+that station in another slot (a false decode's would be random). Taking
+only the first callsign as known (answers to a CQ, at any frequency) adds
+under a point and lets in clear false decodes, so it is not done.
 
 ## Testing without the radio
 

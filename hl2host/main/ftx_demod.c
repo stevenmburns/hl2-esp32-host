@@ -240,8 +240,10 @@ static void pack_bits(const uint8_t *bits, int n, uint8_t *packed)
     }
 }
 
-bool ftx_demod_decode(ftx_demod_t *d, ftx_proto_t proto, float f0_hz, float t0_s, int ldpc_iterations,
-                      ftx_message_t *msg, float *f0_out, float *t0_out, int *ldpc_errors)
+// The candidate's bit likelihoods, at its best alignment (written to
+// *f0_out, *t0_out). False if it cannot be demodulated.
+static bool demod_llr(ftx_demod_t *d, ftx_proto_t proto, float f0_hz, float t0_s, float log174[FTX_LDPC_N],
+                      float *f0_out, float *t0_out)
 {
     layout_t L;
     layout(&L, proto, d->bb_rate);
@@ -286,7 +288,8 @@ bool ftx_demod_decode(ftx_demod_t *d, ftx_proto_t proto, float f0_hz, float t0_s
 
     // Demodulate at the best alignment.
     prefix(d, &L, best_df, q0, span);
-    float log174[FTX_LDPC_N];
+    *f0_out = f0c + best_df;
+    *t0_out = (float)best_p / d->bb_rate;
     float pw[MAX_NN][MAX_TONES]; // data symbols' tone powers (gray order)
     float sorted[MAX_NN * MAX_TONES];
     // On the recordings: dB differences for FT8 (logs keep a strong
@@ -346,7 +349,7 @@ bool ftx_demod_decode(ftx_demod_t *d, ftx_proto_t proto, float f0_hz, float t0_s
         }
     }
     if (metric == 2) {
-        goto ldpc; // exact likelihoods: no rescaling
+        return true; // exact likelihoods: no rescaling
     }
     // As ft8_lib: scale to a fixed variance.
     float sum = 0.0f, sum2 = 0.0f;
@@ -362,10 +365,17 @@ bool ftx_demod_decode(ftx_demod_t *d, ftx_proto_t proto, float f0_hz, float t0_s
     for (int i = 0; i < FTX_LDPC_N; i++) {
         log174[i] *= g;
     }
-ldpc:;
-    uint8_t plain[FTX_LDPC_N];
+    return true;
+}
+
+// Belief propagation, then OSD if that is on: true, with msg filled, if
+// the result passes the CRC. max_dist: OSD's acceptance limit, as a share
+// of total (the sum of |LLR| before any bits were forced).
+static bool decode_llr(ftx_proto_t proto, const float log174[FTX_LDPC_N], int ldpc_iterations, float total,
+                       float max_dist, ftx_message_t *msg, int *ldpc_errors, uint8_t plain[FTX_LDPC_N])
+{
     int errors = 0;
-    bp_decode(log174, ldpc_iterations, plain, &errors);
+    bp_decode((float *)log174, ldpc_iterations, plain, &errors);
     if (ldpc_errors) {
         *ldpc_errors = errors;
     }
@@ -374,11 +384,7 @@ ldpc:;
             return false;
         }
         float dist = ftx_osd_decode(log174, s_osd_depth, s_osd_pairs, plain);
-        float total = 0.0f;
-        for (int i = 0; i < FTX_LDPC_N; i++) {
-            total += fabsf(log174[i]);
-        }
-        if (dist > s_osd_max * total) {
+        if (dist > max_dist * total) {
             return false;
         }
         s_osd_used++;
@@ -395,7 +401,75 @@ ldpc:;
     for (int i = 0; i < FTX_PAYLOAD_LENGTH_BYTES; i++) {
         msg->payload[i] = proto == FTX_FT4 ? a91[i] ^ kFT4_XOR_sequence[i] : a91[i];
     }
-    *f0_out = f0c + best_df;
-    *t0_out = (float)best_p / d->bb_rate;
     return true;
+}
+
+static float abs_sum(const float *x, int n)
+{
+    float t = 0.0f;
+    for (int i = 0; i < n; i++) {
+        t += fabsf(x[i]);
+    }
+    return t;
+}
+
+bool ftx_demod_decode(ftx_demod_t *d, ftx_proto_t proto, float f0_hz, float t0_s, int ldpc_iterations,
+                      ftx_message_t *msg, float *f0_out, float *t0_out, int *ldpc_errors)
+{
+    return ftx_demod_decode_ap(d, proto, f0_hz, t0_s, ldpc_iterations, NULL, 0, msg, f0_out, t0_out, ldpc_errors,
+                               NULL);
+}
+
+static float s_ap_max = 1.0f;
+void ftx_demod_set_ap(float max_dist) { s_ap_max = max_dist; }
+
+bool ftx_demod_decode_ap(ftx_demod_t *d, ftx_proto_t proto, float f0_hz, float t0_s, int ldpc_iterations,
+                         const ftx_ap_t *ap, int n_ap, ftx_message_t *msg, float *f0_out, float *t0_out,
+                         int *ldpc_errors, int *ap_used)
+{
+    float log174[FTX_LDPC_N];
+    uint8_t plain[FTX_LDPC_N];
+    if (ap_used) {
+        *ap_used = -1;
+    }
+    if (!demod_llr(d, proto, f0_hz, t0_s, log174, f0_out, t0_out)) {
+        return false;
+    }
+    const float total = abs_sum(log174, FTX_LDPC_N);
+    if (decode_llr(proto, log174, ldpc_iterations, total, s_osd_max, msg, ldpc_errors, plain)) {
+        return true;
+    }
+    // A priori: the bits a hypothesis knows are forced to a confidence above
+    // any received bit's, and the rest decoded as before.
+    float mag = 0.0f;
+    for (int i = 0; i < FTX_LDPC_N; i++) {
+        mag = fabsf(log174[i]) > mag ? fabsf(log174[i]) : mag;
+    }
+    mag *= 1.01f;
+    for (int h = 0; h < n_ap; h++) {
+        float llr[FTX_LDPC_N];
+        memcpy(llr, log174, sizeof(llr));
+        for (int i = 0; i < FTX_LDPC_K; i++) {
+            if (ap[h].mask[i / 8] & (0x80 >> (i % 8))) {
+                llr[i] = ap[h].bits[i / 8] & (0x80 >> (i % 8)) ? mag : -mag;
+            }
+        }
+        if (!decode_llr(proto, llr, ldpc_iterations, total, s_ap_max, msg, NULL, plain)) {
+            continue;
+        }
+        // Belief propagation may still overturn a forced bit.
+        bool agree = true;
+        for (int i = 0; i < FTX_LDPC_K && agree; i++) {
+            if (ap[h].mask[i / 8] & (0x80 >> (i % 8))) {
+                agree = plain[i] == ((ap[h].bits[i / 8] >> (7 - i % 8)) & 1);
+            }
+        }
+        if (agree) {
+            if (ap_used) {
+                *ap_used = h;
+            }
+            return true;
+        }
+    }
+    return false;
 }

@@ -213,6 +213,10 @@ static int recordings(const char *dir, double min_recall, const char *iq_path)
         sscanf(getenv("FTX_BENCH_OSD"), "%d,%d,%f", &depth, &pairs, &mx);
         ftx_demod_set_osd(depth, pairs, mx);
     }
+    if (getenv("FTX_BENCH_AP")) { // max_dist
+        ftx_rx_set_ap(rx, true);
+        ftx_demod_set_ap((float)atof(getenv("FTX_BENCH_AP")));
+    }
     if (getenv("FTX_BENCH_PASSES")) {
         ftx_rx_set_passes(rx, atoi(getenv("FTX_BENCH_PASSES")));
     }
@@ -223,7 +227,7 @@ static int recordings(const char *dir, double min_recall, const char *iq_path)
     }
     static float iqbuf[2 * 48000 * 15];
     static int32_t iq24[2 * 48000 * 15];
-    int total = 0, found = 0, extra = 0, files = 0;
+    int total = 0, found = 0, extra = 0, files = 0, ap_hit = 0, ap_extra = 0;
     double ddt = 0, ddt2 = 0, dsnr = 0, dsnr2 = 0;
     int n_cmp = 0;
     for (int i = 0; i < n_names; i++) {
@@ -281,10 +285,12 @@ static int recordings(const char *dir, double min_recall, const char *iq_path)
             }
             if (match < 0) {
                 extra++;
-                printf("  %s extra: %s\n", names[i], dec[k].text);
+                ap_extra += dec[k].ap;
+                printf("  %s extra: %s%s\n", names[i], dec[k].text, dec[k].ap ? " (a priori)" : "");
                 continue;
             }
             hit++;
+            ap_hit += dec[k].ap;
             if (getenv("FTX_BENCH_VERBOSE")) {
                 printf("  snr ours %+6.1f wsjtx %+4.0f  freq %6.1f  dt %+5.2f  %s\n", dec[k].snr_db, ref[match].snr,
                        dec[k].freq_hz, dec[k].dt_s, dec[k].text);
@@ -307,6 +313,9 @@ static int recordings(const char *dir, double min_recall, const char *iq_path)
     ftx_rx_free(rx);
     double recall = total ? 100.0 * found / total : 0.0;
     printf("\n%d recordings: WSJT-X %d, ours %d (recall %.1f%%), extra %d\n", files, total, found, recall, extra);
+    if (ap_hit || ap_extra) {
+        printf("a priori: %d decodes WSJT-X also has, %d it has not\n", ap_hit, ap_extra);
+    }
     if (n_cmp > 1) {
         double mdt = ddt / n_cmp, msnr = dsnr / n_cmp;
         printf("DT  ours - WSJT-X: mean %+.3f s, sd %.3f s\n", mdt, sqrt(ddt2 / n_cmp - mdt * mdt));

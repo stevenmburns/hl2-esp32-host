@@ -24,6 +24,7 @@ typedef struct {
     float freq_hz; // audio frequency of the lowest tone
     int score;     // sync score of the candidate
     int ldpc_errors;
+    bool ap;       // decoded with a priori information (ftx_rx_set_ap)
     char text[FTX_TEXT_LEN];
 } ftx_decode_t;
 
@@ -80,6 +81,12 @@ void ftx_rx_set_passes(ftx_rx_t *rx, int passes);
 // Fine demodulation (ftx_demod.h) of candidates: 0 off (the default), 1
 // when the waterfall decode fails, 2 instead of it.
 void ftx_rx_set_demod(ftx_rx_t *rx, int mode);
+
+// A priori decoding (needs the fine demodulation on; off by default): the
+// QSOs heard in the last few slots predict who sends next, to whom, and on
+// what frequency. A candidate there that fails to decode is tried again
+// with those callsigns taken as known.
+void ftx_rx_set_ap(ftx_rx_t *rx, bool on);
 
 // Time budget per slot (0, the default: none). A further pass starts only
 // if one more as long as the last still fits, and a pass stops when the

@@ -14,6 +14,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stdint.h>
 
 #include <ft8/message.h>
 
@@ -43,3 +44,20 @@ void ftx_demod_set_metric(int metric, float scale);
 // propagation fails, at this depth (0: off, the default); a result is kept
 // if its distance is at most max_dist of the total |LLR|, and its CRC holds.
 void ftx_demod_set_osd(int depth, int pairs, float max_dist);
+
+// A priori information: payload bits (77, then the 14-bit CRC: 91 in all,
+// MSB first, FT4's already scrambled) that a hypothesis about the message
+// fixes, such as the two callsigns of a QSO in progress.
+typedef struct {
+    uint8_t mask[12]; // bits the hypothesis fixes
+    uint8_t bits[12]; // their values
+} ftx_ap_t;
+
+// As ftx_demod_decode, and if that fails, again under each hypothesis in
+// turn; *ap_used is the one that decoded (-1: none was needed).
+bool ftx_demod_decode_ap(ftx_demod_t *d, ftx_proto_t proto, float f0_hz, float t0_s, int ldpc_iterations,
+                         const ftx_ap_t *ap, int n_ap, ftx_message_t *msg, float *f0_out, float *t0_out,
+                         int *ldpc_errors, int *ap_used);
+
+// Experimental: OSD's acceptance limit under a hypothesis (as max_dist).
+void ftx_demod_set_ap(float max_dist);

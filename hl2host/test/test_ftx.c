@@ -204,6 +204,53 @@ static void test_deep(ftx_rx_t *rx)
     CHECK(weak_deep >= weak_default + 3, "deep: weak message %d/16, default %d/16", weak_deep, weak_default);
 }
 
+// A priori decoding: a slot of QSOs in progress, then the replies they
+// predict, too weak to decode without knowing the callsigns.
+static const synth_msg_t ap_prime[] = {
+    {FTX_FT8, "CQ K1ABC FN42", 1000.0, 0.0, -10.0},  {FTX_FT8, "K1ABC W9XYZ EN37", 1500.0, 0.2, -10.0},
+    {FTX_FT8, "CQ N7QQ DM43", 400.0, 0.1, -12.0},    {FTX_FT8, "VE3AB K2XY -11", 700.0, -0.1, -8.0},
+    {FTX_FT8, "K2XY VE3AB R-09", 2100.0, 0.3, -9.0}, {FTX_FT8, "G4ABC JA1XYZ PM95", 2500.0, 0.0, -11.0},
+    {FTX_FT8, "CQ DL1ZZ JO62", 1800.0, 0.4, -10.0},  {FTX_FT8, "W1AW KH6XX BL11", 2800.0, -0.2, -12.0},
+};
+#define N_AP_PRIME (int)(sizeof(ap_prime) / sizeof(ap_prime[0]))
+
+static void test_ap(void)
+{
+    ftx_rx_t *rx = ftx_rx_create(8000);
+    ftx_rx_set_demod(rx, 1);
+    ftx_demod_set_osd(2, 20, 1.0f);
+    static const synth_msg_t reply = {FTX_FT8, "W9XYZ K1ABC -15", 1000.0, 0.1, -21.0};
+    int with_ap = 0, without = 0, flagged = 0;
+    for (int on = 0; on < 2; on++) {
+        ftx_rx_set_ap(rx, on);
+        for (int seed = 500; seed < 516; seed++) {
+            int n = run_iq(rx, FTX_FT8, ap_prime, N_AP_PRIME, 1.0, (uint64_t)seed, NULL);
+            if (on) {
+                check_decodes("a priori: priming slot", n, ap_prime, N_AP_PRIME, 2.0);
+            }
+            n = run_iq(rx, FTX_FT8, &reply, 1, 1.0, (uint64_t)seed + 100, NULL);
+            const ftx_decode_t *d = find(n, reply.text);
+            *(on ? &with_ap : &without) += d != NULL;
+            flagged += on && d && d->ap;
+        }
+    }
+    // Noise only, with the history full of QSOs: 3 slots after each priming.
+    int false_decodes = 0;
+    for (int seed = 600; seed < 610; seed++) {
+        run_iq(rx, FTX_FT8, ap_prime, N_AP_PRIME, 1.0, (uint64_t)seed, NULL);
+        for (int k = 1; k <= 3; k++) {
+            false_decodes += run_iq(rx, FTX_FT8, NULL, 0, 1.0, (uint64_t)seed * 10 + (uint64_t)k, NULL);
+        }
+    }
+    ftx_demod_set_osd(0, 0, 1.0f);
+    ftx_rx_free(rx);
+    printf("  a priori: weak -21 dB reply %d/16 (without %d/16, %d marked), %d false decodes in 30 noise slots\n",
+           with_ap, without, flagged, false_decodes);
+    CHECK(false_decodes == 0, "a priori: %d false decodes in 30 slots of noise", false_decodes);
+    CHECK(with_ap >= without + 6, "a priori: weak reply %d/16, without %d/16", with_ap, without);
+    CHECK(flagged >= with_ap - without, "a priori: %d marked", flagged);
+}
+
 // ---- Slot capture -----------------------------------------------------------
 // Each test streams "audio" whose value is the sample's index, so a
 // captured buffer shows exactly which samples it holds.
@@ -611,6 +658,7 @@ int main(void)
     test_stream_chunks(rx);
     test_noise_only(rx);
     test_deep(rx);
+    test_ap();
     ftx_rx_free(rx);
     if (failures) {
         fprintf(stderr, "%d failure(s)\n", failures);
