@@ -8,6 +8,11 @@
 //       WSJT-X's messages we also decode), extra decodes, and how our DT and
 //       SNR differ from WSJT-X's. Exits 1 if recall < MIN_RECALL (percent).
 //
+//   ftx_bench iq FILE.iq DIR
+//       The same comparison, but through the full receive chain: FILE.iq is
+//       ftx_mkiq's 48 kHz I/Q of DIR's recordings (in sorted name order),
+//       run through ssb_rx's digital passband before decoding.
+//
 //   ftx_bench sweep [TRIALS]
 //       Decode rate of one synthetic message in white noise against SNR.
 #include <dirent.h>
@@ -19,6 +24,7 @@
 #include "fir_design.h"
 #include "ftx_rx.h"
 #include "ftx_synth.h"
+#include "ssb_rx.h"
 
 #define RATE 8000
 #define CAPTURE_S 14.0 // what the firmware hands over per FT8 slot
@@ -159,7 +165,7 @@ static int load_ref(const char *path, ref_t *ref, int cap)
 
 static int cmp_str(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
 
-static int recordings(const char *dir, double min_recall)
+static int recordings(const char *dir, double min_recall, const char *iq_path)
 {
     DIR *d = opendir(dir);
     if (!d) {
@@ -182,28 +188,53 @@ static int recordings(const char *dir, double min_recall)
     // our 8 kHz costs.
     const int native = getenv("FTX_BENCH_NATIVE") != NULL;
     ftx_rx_t *rx = ftx_rx_create(native ? 12000 : RATE);
+    FILE *iqf = iq_path ? fopen(iq_path, "rb") : NULL;
+    if (iq_path && !iqf) {
+        perror(iq_path);
+        return 2;
+    }
+    static float iqbuf[2 * 48000 * 15];
+    static int32_t iq24[2 * 48000 * 15];
     int total = 0, found = 0, extra = 0, files = 0;
     double ddt = 0, ddt2 = 0, dsnr = 0, dsnr2 = 0;
     int n_cmp = 0;
     for (int i = 0; i < n_names; i++) {
         char path[1024];
         snprintf(path, sizeof(path), "%s/%s", dir, names[i]);
+        // Only recordings with WSJT-X results count (ftx_mkiq is given the
+        // same list, so its slots are numbered the same way).
+        char txt[1024];
+        snprintf(txt, sizeof(txt), "%.*s.txt", (int)strlen(path) - 4, path);
+        static ref_t ref[256];
+        int n_ref = load_ref(txt, ref, 256);
+        if (n_ref < 0) {
+            continue;
+        }
+        int slot_i = files;
         int n12 = 0, rate = 0;
         float *x = load_wav(path, &n12, &rate);
         if (!x || rate != 12000) {
             fprintf(stderr, "%s: not 12 kHz 16-bit mono\n", path);
             free(x);
-            continue;
-        }
-        strcpy(path + strlen(path) - 4, ".txt");
-        static ref_t ref[256];
-        int n_ref = load_ref(path, ref, 256);
-        if (n_ref < 0) {
-            free(x);
+            files++;
             continue;
         }
         int n8;
-        if (native) {
+        if (iqf) {
+            // Slot i of the I/Q file, through the digital passband.
+            if (fseek(iqf, (long)slot_i * (long)sizeof(iqbuf), SEEK_SET) != 0 ||
+                fread(iqbuf, sizeof(iqbuf), 1, iqf) != 1) {
+                fprintf(stderr, "%s: no slot %d\n", iq_path, slot_i);
+                free(x);
+                break;
+            }
+            for (int k = 0; k < 2 * 48000 * 15; k++) {
+                iq24[k] = (int32_t)lrintf(iqbuf[k] * 8388607.0f);
+            }
+            static ssb_rx_t srx;
+            ssb_rx_init(&srx, SSB_USB, 100.0f, 3100.0f);
+            n8 = ssb_rx_process(&srx, iq24, (int)(CAPTURE_S * 48000), audio, (int)(sizeof(audio) / sizeof(audio[0])));
+        } else if (native) {
             n8 = n12 < (int)(CAPTURE_S * 12000) ? n12 : (int)(CAPTURE_S * 12000);
             memcpy(audio, x, sizeof(float) * (size_t)n8);
         } else {
@@ -241,6 +272,9 @@ static int recordings(const char *dir, double min_recall)
     }
     for (int i = 0; i < n_names; i++) {
         free(names[i]);
+    }
+    if (iqf) {
+        fclose(iqf);
     }
     ftx_rx_free(rx);
     double recall = total ? 100.0 * found / total : 0.0;
@@ -299,11 +333,14 @@ static int sweep(int trials)
 int main(int argc, char **argv)
 {
     if (argc >= 3 && !strcmp(argv[1], "recordings")) {
-        return recordings(argv[2], argc >= 4 ? atof(argv[3]) : 0.0);
+        return recordings(argv[2], argc >= 4 ? atof(argv[3]) : 0.0, NULL);
+    }
+    if (argc >= 4 && !strcmp(argv[1], "iq")) {
+        return recordings(argv[3], 0.0, argv[2]);
     }
     if (argc >= 2 && !strcmp(argv[1], "sweep")) {
         return sweep(argc >= 3 ? atoi(argv[2]) : 20);
     }
-    fprintf(stderr, "usage: ftx_bench recordings DIR [MIN_RECALL] | ftx_bench sweep [TRIALS]\n");
+    fprintf(stderr, "usage: ftx_bench recordings DIR [MIN_RECALL] | iq FILE.iq DIR | sweep [TRIALS]\n");
     return 2;
 }

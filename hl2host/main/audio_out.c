@@ -15,7 +15,7 @@ static const char *TAG = "audio_out";
 static audio_fifo_t s_fifo;
 static i2s_chan_handle_t s_tx;
 static volatile bool s_playing;
-static volatile uint32_t s_underruns, s_overruns;
+static volatile uint32_t s_underruns, s_overruns, s_blocks;
 
 static void audio_task(void *arg)
 {
@@ -40,6 +40,7 @@ static void audio_task(void *arg)
         }
         size_t written;
         i2s_channel_write(s_tx, stereo, sizeof(stereo), &written, portMAX_DELAY); // paced by the I2S clock
+        s_blocks++;
     }
 }
 
@@ -104,5 +105,5 @@ bool audio_out_playing(void)
 
 audio_out_stats_t audio_out_stats(void)
 {
-    return (audio_out_stats_t){.underruns = s_underruns, .overruns = s_overruns};
+    return (audio_out_stats_t){.underruns = s_underruns, .overruns = s_overruns, .blocks = s_blocks};
 }

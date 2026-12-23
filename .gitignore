@@ -19,3 +19,5 @@ hl2host/test/test_ftx
 hl2host/test/ftx_bench
 hl2host/test/libft8_host.a
 hl2host/test/.ft8obj/
+hl2host/test/ftx_mkiq
+hl2host/test/ref_ldpc.o

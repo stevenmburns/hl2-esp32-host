@@ -29,6 +29,8 @@ typedef struct {
     int candidates; // sync candidates tried
     int decoded;    // distinct messages
     float gain_db;  // level correction applied to the slot
+    // Time spent, ms: waterfall, sync search, noise baseline, LDPC + SNR.
+    int waterfall_ms, search_ms, noise_ms, decode_ms;
 } ftx_stats_t;
 
 typedef struct ftx_rx ftx_rx_t;
@@ -39,6 +41,10 @@ void ftx_rx_free(ftx_rx_t *rx);
 
 // Slot length in seconds: 15 for FT8, 7.5 for FT4.
 float ftx_slot_seconds(ftx_proto_t proto);
+
+// Optional: called between candidates during a decode, so a long decode
+// can let lower-priority work run (on the board: a one-tick sleep).
+void ftx_rx_set_yield(ftx_rx_t *rx, void (*yield)(void));
 
 // Decode n samples recorded from the start of a slot. Returns the number of
 // decodes written to out (at most max_out). The callsign table, used to

@@ -22,5 +22,6 @@ bool audio_out_playing(void);
 
 typedef struct {
     uint32_t underruns, overruns;
+    uint32_t blocks; // 240-frame blocks written since start: 200 per second
 } audio_out_stats_t;
 audio_out_stats_t audio_out_stats(void);

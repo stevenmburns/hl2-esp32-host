@@ -4,6 +4,14 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef ESP_PLATFORM
+#include "esp_timer.h"
+static int64_t now_us(void) { return esp_timer_get_time(); }
+#else
+#include <time.h>
+static int64_t now_us(void) { return (int64_t)clock() * 1000000 / CLOCKS_PER_SEC; }
+#endif
+
 #include <common/monitor.h>
 #include <ft8/decode.h>
 #include <ft8/encode.h>
@@ -47,6 +55,7 @@ struct ftx_rx {
     float *col_noise; // noise power per waterfall column
     uint8_t *col_lvl; // mean level per waterfall column
     uint8_t *column;  // scratch: one waterfall column
+    void (*yield)(void);
     hash_entry_t calls[HASH_SIZE];
 };
 
@@ -106,6 +115,8 @@ static ftx_callsign_hash_interface_t s_hash_if = {.lookup_hash = hash_lookup, .s
 
 // ---- Setup ------------------------------------------------------------------
 
+static void power_table_init(void);
+
 float ftx_slot_seconds(ftx_proto_t proto) { return proto == FTX_FT4 ? FT4_SLOT_TIME : FT8_SLOT_TIME; }
 
 ftx_rx_t *ftx_rx_create(int sample_rate)
@@ -114,6 +125,7 @@ ftx_rx_t *ftx_rx_create(int sample_rate)
     if (!rx) {
         return NULL;
     }
+    power_table_init();
     rx->rate = sample_rate;
     for (int p = 0; p < 2; p++) {
         monitor_config_t cfg = {
@@ -143,6 +155,8 @@ ftx_rx_t *ftx_rx_create(int sample_rate)
     return rx;
 }
 
+void ftx_rx_set_yield(ftx_rx_t *rx, void (*yield)(void)) { rx->yield = yield; }
+
 void ftx_rx_free(ftx_rx_t *rx)
 {
     if (!rx) {
@@ -159,7 +173,20 @@ void ftx_rx_free(ftx_rx_t *rx)
 
 // ---- SNR ----------------------------------------------------------------------
 
-static inline float wf_power(WF_ELEM_T v) { return powf(10.0f, WF_ELEM_MAG(v) / 10.0f); }
+// Waterfall level (0.5 dB steps from -120 dB) to power: a table, since
+// the noise baseline converts every waterfall cell.
+static float s_power[256];
+
+static void power_table_init(void)
+{
+    if (s_power[255] == 0.0f) {
+        for (int i = 0; i < 256; i++) {
+            s_power[i] = powf(10.0f, WF_ELEM_MAG((WF_ELEM_T)i) / 10.0f);
+        }
+    }
+}
+
+static inline float wf_power(WF_ELEM_T v) { return s_power[WF_ELEM_MAG_INT(v)]; }
 
 // Noise baseline. Band noise is rarely flat (receiver filters, other
 // stations' splatter), so each signal is measured against the noise near its
@@ -304,6 +331,7 @@ int ftx_rx_decode(ftx_rx_t *rx, ftx_proto_t proto, const float *audio, int n, ft
     float max_gain = powf(10.0f, MAX_GAIN_DB / 20.0f);
     float gain = rms > TARGET_RMS / max_gain ? TARGET_RMS / rms : max_gain;
 
+    int64_t t0 = now_us();
     const int bs = mon->block_size;
     for (int pos = 0; pos + bs <= n; pos += bs) {
         for (int i = 0; i < bs; i++) {
@@ -314,10 +342,13 @@ int ftx_rx_decode(ftx_rx_t *rx, ftx_proto_t proto, const float *audio, int n, ft
 
     const ftx_waterfall_t *wf = &mon->wf;
     static ftx_candidate_t cands[MAX_CANDIDATES];
+    int64_t t1 = now_us();
     int n_cand = ftx_find_candidates(wf, MAX_CANDIDATES, cands, MIN_SCORE);
+    int64_t t2 = now_us();
 
     s_active = rx;
     noise_baseline(wf, mon->symbol_period, rx->col_noise, rx->col_lvl, rx->column);
+    int64_t t3 = now_us();
     // Hann window: noise bandwidth 1.5 bins; bins are rate / nfft apart.
     float bin_bw = 1.5f * (float)rx->rate / (float)mon->nfft;
 
@@ -325,6 +356,9 @@ int ftx_rx_decode(ftx_rx_t *rx, ftx_proto_t proto, const float *audio, int n, ft
     int n_seen = 0, n_out = 0;
     for (int c = 0; c < n_cand && n_seen < FTX_MAX_DECODES; c++) {
         const ftx_candidate_t *cand = &cands[c];
+        if (rx->yield && c % 20 == 19) {
+            rx->yield();
+        }
         ftx_message_t msg;
         ftx_decode_status_t st;
         if (!ftx_decode_candidate(wf, cand, LDPC_ITERATIONS, &msg, &st)) {
@@ -361,6 +395,11 @@ int ftx_rx_decode(ftx_rx_t *rx, ftx_proto_t proto, const float *audio, int n, ft
         stats->candidates = n_cand;
         stats->decoded = n_seen;
         stats->gain_db = 20.0f * log10f(gain);
+        int64_t t4 = now_us();
+        stats->waterfall_ms = (int)((t1 - t0) / 1000);
+        stats->search_ms = (int)((t2 - t1) / 1000);
+        stats->noise_ms = (int)((t3 - t2) / 1000);
+        stats->decode_ms = (int)((t4 - t3) / 1000);
     }
     return n_out;
 }

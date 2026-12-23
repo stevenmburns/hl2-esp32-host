@@ -5,6 +5,7 @@
 #include "agc.h"
 #include "audio_out.h"
 #include "encoder.h"
+#include "ftx_task.h"
 #include "esp_timer.h"
 #include "resamp.h"
 #include "ssb_rx.h"
@@ -16,6 +17,8 @@
 #include "hl2_stream.h"
 #include "lwip/inet.h"
 #include "nvs_flash.h"
+#include "sdkconfig.h"
+#include "timesync.h"
 #include "tuning.h"
 #include "ui.h"
 #include "wifi.h"
@@ -40,9 +43,19 @@ static void log_radio(const hl2_radio_t *r)
 
 static void radio_task(void *arg);
 
-// VFO: written by the encoder task (core 0), read by the radio task (core 1).
+// VFO and mode: written by the encoder task (core 0), read by the radio
+// task (core 1).
 static portMUX_TYPE s_tune_mux = portMUX_INITIALIZER_UNLOCKED;
 static tuning_t s_tune;
+static radio_mode_t s_mode = RADIO_SSB;
+
+static radio_mode_t get_mode(void)
+{
+    taskENTER_CRITICAL(&s_tune_mux);
+    radio_mode_t m = s_mode;
+    taskEXIT_CRITICAL(&s_tune_mux);
+    return m;
+}
 
 static uint32_t get_freq_hz(void)
 {
@@ -52,10 +65,18 @@ static uint32_t get_freq_hz(void)
     return hz;
 }
 
+// SSB: tune by the step. FT8/FT4: hop between the bands' dial frequencies.
 static void on_turn(int32_t detents)
 {
     taskENTER_CRITICAL(&s_tune_mux);
-    bool changed = tuning_turn(&s_tune, detents);
+    bool changed;
+    if (s_mode == RADIO_SSB) {
+        changed = tuning_turn(&s_tune, detents);
+    } else {
+        uint32_t to = radio_dial_hop(s_mode, s_tune.freq_hz, detents);
+        changed = to != s_tune.freq_hz;
+        s_tune.freq_hz = to;
+    }
     uint32_t hz = s_tune.freq_hz;
     taskEXIT_CRITICAL(&s_tune_mux);
     if (changed) {
@@ -65,12 +86,33 @@ static void on_turn(int32_t detents)
 
 static void on_click(void)
 {
+    if (get_mode() != RADIO_SSB) {
+        return; // reserved for transmit actions
+    }
     taskENTER_CRITICAL(&s_tune_mux);
     tuning_next_step(&s_tune);
     uint32_t step = tuning_step_hz(&s_tune);
     taskEXIT_CRITICAL(&s_tune_mux);
     ui_set_step(step);
     ESP_LOGI(TAG, "tuning step %lu Hz", (unsigned long)step);
+}
+
+// Long press: SSB -> FT8 -> FT4 -> SSB. Entering a digital mode moves to the
+// nearest band's dial frequency.
+static void on_long(void)
+{
+    taskENTER_CRITICAL(&s_tune_mux);
+    s_mode = (radio_mode_t)((s_mode + 1) % RADIO_N_MODES);
+    radio_mode_t m = s_mode;
+    if (m != RADIO_SSB) {
+        s_tune.freq_hz = radio_dial_hop(m, s_tune.freq_hz, 0);
+    }
+    uint32_t hz = s_tune.freq_hz;
+    taskEXIT_CRITICAL(&s_tune_mux);
+    ftx_set_mode(m);
+    ui_set_mode(m);
+    ui_set_freq(hz);
+    ESP_LOGI(TAG, "mode %s at %lu Hz", radio_mode_name(m), (unsigned long)hz);
 }
 
 static void on_streaming(void)
@@ -90,6 +132,7 @@ static struct {
     uint32_t samples, crossings;
     float last, peak;
     int64_t dsp_us, t_ctl;
+    uint32_t blocks;
 } s_audio;
 
 static ssb_mode_t mode_for(uint32_t hz)
@@ -102,8 +145,15 @@ static void on_iq(const int32_t *iq, int n)
     static float audio[2 * 63 / SSB_DECIM + 2];
     static float out[(2 * 63 / SSB_DECIM + 2) * (AUDIO_OUT_RATE / SSB_OUT_RATE) + 4];
     int64_t t0 = esp_timer_get_time();
-    ssb_rx_set_mode(&s_ssb, mode_for(get_freq_hz()));
+    if (get_mode() == RADIO_SSB) {
+        ssb_rx_set_mode(&s_ssb, mode_for(get_freq_hz()));
+        ssb_rx_set_passband(&s_ssb, 300.0f, 2700.0f);
+    } else {
+        ssb_rx_set_mode(&s_ssb, SSB_USB); // FT8/FT4 use USB on every band
+        ssb_rx_set_passband(&s_ssb, 100.0f, 3100.0f);
+    }
     int m = ssb_rx_process(&s_ssb, iq, n, audio, sizeof(audio) / sizeof(audio[0]));
+    ftx_feed(audio, m); // before the AGC: the decoder sets its own level per slot
     agc_process(&s_agc, audio, m);
     if (s_audio_ok) {
         int q = resamp_process(&s_rs, audio, m, out, sizeof(out) / sizeof(out[0]));
@@ -141,11 +191,12 @@ static void on_stats(const hl2_stream_stats_t *s)
     audio_out_stats_t ao = audio_out_stats();
     ESP_LOGI(TAG,
              "audio %s: %lu samp/s  ~%lu Hz  peak %.2f  AGC %+.0f dB  DSP %.1f%%  |  I2S fill %lu  trim %+.1f ppm  "
-             "underruns %lu  overruns %lu",
+             "underruns %lu  overruns %lu  blocks %lu/s",
              s_ssb.mode == SSB_USB ? "USB" : "LSB", (unsigned long)s_audio.samples,
              (unsigned long)(s_audio.samples ? (uint64_t)s_audio.crossings * SSB_OUT_RATE / s_audio.samples : 0),
              s_audio.peak, agc_gain_db(&s_agc), s_audio.dsp_us / 1e4, (unsigned long)audio_out_fill(), s_drift.ppm,
-             (unsigned long)ao.underruns, (unsigned long)ao.overruns);
+             (unsigned long)ao.underruns, (unsigned long)ao.overruns, (unsigned long)(ao.blocks - s_audio.blocks));
+    s_audio.blocks = ao.blocks;
     s_audio.samples = s_audio.crossings = 0;
     s_audio.peak = 0.0f;
     s_audio.dsp_us = 0;
@@ -158,8 +209,17 @@ void app_main(void)
         ESP_LOGE(TAG, "display init failed; continuing without it");
     }
     tuning_init(&s_tune, DEFAULT_FREQ_HZ, 1);
+#if defined(CONFIG_HL2_START_FT8)
+    s_mode = RADIO_FT8;
+#elif defined(CONFIG_HL2_START_FT4)
+    s_mode = RADIO_FT4;
+#endif
+    if (s_mode != RADIO_SSB) {
+        s_tune.freq_hz = radio_dial_hop(s_mode, s_tune.freq_hz, 0);
+    }
     ui_set_freq(s_tune.freq_hz);
     ui_set_step(tuning_step_hz(&s_tune));
+    ui_set_mode(s_mode);
     ssb_rx_init(&s_ssb, mode_for(s_tune.freq_hz), 300.0f, 2700.0f);
     agc_init(&s_agc, SSB_OUT_RATE, 0.5f, 70.0f, 250.0f, 20.0f);
     resamp_init(&s_rs, SSB_OUT_RATE, AUDIO_OUT_RATE);
@@ -169,7 +229,11 @@ void app_main(void)
     if (!s_audio_ok) {
         ESP_LOGE(TAG, "audio output init failed; continuing without it");
     }
-    const encoder_cb_t enc = {.on_turn = on_turn, .on_click = on_click};
+    if (ftx_start() != ESP_OK) {
+        ESP_LOGE(TAG, "FT8/FT4 decoder init failed; continuing without it");
+    }
+    ftx_set_mode(s_mode);
+    const encoder_cb_t enc = {.on_turn = on_turn, .on_click = on_click, .on_long = on_long};
     if (encoder_start(&enc) != ESP_OK) {
         ESP_LOGE(TAG, "encoder init failed; tuning is fixed");
     }
@@ -195,6 +259,9 @@ static void radio_task(void *arg)
         esp_restart();
     }
     uint32_t subnet_bcast = link.ip | ~link.netmask;
+    if (timesync_start() != ESP_OK) {
+        ESP_LOGE(TAG, "SNTP did not start; FT8/FT4 will not decode");
+    }
 
     const hl2_stream_cfg_t cfg = {
         .get_freq_hz = get_freq_hz,

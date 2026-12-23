@@ -10,4 +10,7 @@ and the bundled KISS FFT in `fft/` (Mark Borgerding, BSD-3-Clause; see
 `ft4_ft8_public/` reference files are left out.
 
 The files are unmodified so upstream fixes can be merged by copying them in
-again. Our changes live outside this directory (`hl2host/main/ftx_rx.c`).
+again. Our changes live outside this directory: `hl2host/main/ftx_rx.c`
+wraps the decoder, and `hl2host/main/ftx_ldpc.c` replaces `ft8/ldpc.c`
+(which is not compiled) with a faster implementation of the same
+interface.

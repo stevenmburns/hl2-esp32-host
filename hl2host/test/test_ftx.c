@@ -10,6 +10,11 @@
 #include "ftx_synth.h"
 #include "ssb_rx.h"
 
+#include <ft8/ldpc.h>
+
+// ft8_lib's own decoder, compiled in under other names for comparison.
+void ref_bp_decode(float codeword[], int max_iters, uint8_t plain[], int *ok);
+
 static int failures;
 #define CHECK(c, ...)                                                          \
     do {                                                                       \
@@ -349,8 +354,69 @@ static void test_slot_busy_and_gap(void)
     CHECK(st.taken == 4 && st.s.capture_n == 52000, "FT4: took %d, capture %d", st.taken, st.s.capture_n);
 }
 
+// ---- LDPC -------------------------------------------------------------------
+// Our bp_decode against ft8_lib's on noisy codewords: same outcome, bar the
+// odd case decided by float rounding at the margin.
+
+static void codeword_bits(const uint8_t *payload, uint8_t *bits)
+{
+    uint8_t tones[FT8_NN];
+    ft8_encode(payload, tones);
+    int b = 0;
+    for (int k = 0; k < FT8_NN; k++) {
+        if (k < 7 || (k >= 36 && k < 43) || k >= 72) {
+            continue; // Costas sync
+        }
+        int v = 0;
+        while (kFT8_Gray_map[v] != tones[k]) {
+            v++;
+        }
+        bits[b++] = (uint8_t)((v >> 2) & 1);
+        bits[b++] = (uint8_t)((v >> 1) & 1);
+        bits[b++] = (uint8_t)(v & 1);
+    }
+}
+
+static void test_ldpc_matches_reference(void)
+{
+    synth_rng_t r = {.s = 42};
+    int trials = 0, agree = 0, ok_ref = 0, ok_ours = 0, wrong = 0;
+    for (double sigma = 0.6; sigma <= 1.21; sigma += 0.15) {
+        for (int t = 0; t < 400; t++) {
+            uint8_t payload[10] = {0};
+            for (int i = 0; i < 10; i++) {
+                payload[i] = (uint8_t)(synth_uniform(&r) * 256.0);
+            }
+            payload[9] &= 0xF8; // 77 bits
+            uint8_t bits[FTX_LDPC_N];
+            codeword_bits(payload, bits);
+            float llr[FTX_LDPC_N], llr2[FTX_LDPC_N];
+            for (int i = 0; i < FTX_LDPC_N; i++) {
+                llr[i] = llr2[i] = (float)(2.0 / (sigma * sigma) * ((bits[i] ? 1.0 : -1.0) + sigma * synth_gauss(&r)));
+            }
+            uint8_t p1[FTX_LDPC_N], p2[FTX_LDPC_N];
+            int e1, e2;
+            ref_bp_decode(llr, 25, p1, &e1);
+            bp_decode(llr2, 25, p2, &e2);
+            trials++;
+            ok_ref += e1 == 0;
+            ok_ours += e2 == 0;
+            if (e2 == 0 && memcmp(p2, bits, FTX_LDPC_N) != 0) {
+                wrong++;
+            }
+            agree += (e1 == 0) == (e2 == 0) && (e1 != 0 || memcmp(p1, p2, FTX_LDPC_N) == 0);
+        }
+    }
+    printf("  LDPC: %d trials, ft8_lib decoded %d, ours %d, outcomes agree in %d\n", trials, ok_ref, ok_ours, agree);
+    CHECK(agree >= trials * 995 / 1000, "outcomes differ in %d of %d trials", trials - agree, trials);
+    CHECK(ok_ours >= ok_ref - trials / 500, "ours decoded %d, ft8_lib %d", ok_ours, ok_ref);
+    CHECK(ok_ref > trials / 4 && ok_ref < trials * 9 / 10, "test range: ft8_lib decoded %d of %d", ok_ref, trials);
+    CHECK(wrong == 0, "%d decodes to the wrong codeword", wrong);
+}
+
 int main(void)
 {
+    test_ldpc_matches_reference();
     test_slot_alignment();
     test_slot_jitter_and_drift();
     test_slot_busy_and_gap();

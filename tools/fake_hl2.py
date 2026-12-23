@@ -9,6 +9,10 @@ Speaks enough HPSDR Protocol 1 to stand in for an HL2 on the LAN:
   * streams EP6 I/Q at the configured sample rate: a carrier at an absolute
     RF frequency (--tone) plus noise, so tuning moves it in the baseband
   * stops streaming if the host goes quiet (watchdog), like the real radio
+  * optionally plays recorded slots of I/Q (--iq-slots, 48 kHz complex
+    float32, 15 s per slot, e.g. FT8 from hl2host/test/ftx_mkiq) at an RF
+    frequency (--iq-freq), one slot per UTC 15 s period, in place of the
+    carrier
 
 Independent of the C code in hl2host/ on purpose: it is written from the
 protocol description, so the two can check each other.
@@ -16,9 +20,11 @@ protocol description, so the two can check each other.
     python3 tools/fake_hl2.py                    # listen on UDP 1024
     python3 tools/fake_hl2.py --tone 14201000 --drop-every 50
     python3 tools/fake_hl2.py --write-golden FILE   # packets for C unit tests
+    python3 tools/fake_hl2.py --iq-slots rec.iq --iq-freq 14074000
 """
 
 import argparse
+import array
 import cmath
 import math
 import random
@@ -34,6 +40,9 @@ SEQ_MOD = 1 << 20
 FULL_SCALE = (1 << 23) - 1
 GW_MAJOR, GW_MINOR = 73, 2
 WATCHDOG_S = 2.0
+IQ_RATE = 48000
+IQ_SLOT_S = 15
+IQ_SLOT_SAMPLES = IQ_RATE * IQ_SLOT_S
 
 
 def log(*a):
@@ -101,6 +110,15 @@ class Radio:
         self.phase = [0.0] * 12
         self.slot = 0
         self.seq = 0
+        self.iq = None
+        if args.iq_slots:
+            self.iq = array.array("f")
+            with open(args.iq_slots, "rb") as f:
+                self.iq.frombytes(f.read())
+            self.iq_slots = len(self.iq) // (2 * IQ_SLOT_SAMPLES)
+            log("loaded %d slots of I/Q from %s" % (self.iq_slots, args.iq_slots))
+        self.t_sample0 = None  # wall-clock time of the stream's first sample
+        self.n_sent = 0        # samples generated since then
 
     # ---- host -> radio ----
     def handle(self, data, addr):
@@ -168,8 +186,19 @@ class Radio:
             return [c0, 0x1E, 0, 0, GW_MAJOR]
         return [c0, 0, 0, 0, 0]
 
+    def iq_sample(self, t):
+        """Recorded I/Q at wall-clock time t: slot (t // 15) mod the slot count."""
+        k = int(t // IQ_SLOT_S)
+        pos = int((t - k * IQ_SLOT_S) * IQ_RATE)
+        if pos >= IQ_SLOT_SAMPLES:
+            return 0j
+        i = 2 * ((k % self.iq_slots) * IQ_SLOT_SAMPLES + pos)
+        return complex(self.iq[i], self.iq[i + 1])
+
     def make_samples(self, n, n_rx, rate):
         a = self.args
+        if self.iq is not None:
+            return self.make_iq_samples(n, n_rx, rate)
         amp = FULL_SCALE * 10 ** (a.level / 20)
         noise = FULL_SCALE * 10 ** (a.noise / 20)
         out = [[None] * n_rx for _ in range(n)]
@@ -187,6 +216,25 @@ class Radio:
             self.phase[r] = math.fmod(ph, 2 * math.pi)
         return out
 
+    def make_iq_samples(self, n, n_rx, rate):
+        a = self.args
+        noise = FULL_SCALE * 10 ** (a.noise / 20)
+        if self.t_sample0 is None:
+            self.t_sample0, self.n_sent = time.time(), 0
+        out = [[None] * n_rx for _ in range(n)]
+        for r in range(n_rx):
+            lo = self.rx_freq[r] if (self.duplex or r > 0) else self.tx_freq
+            offset = a.iq_freq - lo
+            usable = rate == IQ_RATE and abs(offset) < rate / 2 - 4000
+            for k in range(n):
+                t = self.t_sample0 + (self.n_sent + k) / rate
+                v = self.iq_sample(t) * FULL_SCALE if usable else 0j
+                if usable and offset:
+                    v *= cmath.exp(2j * math.pi * offset * t)
+                out[k][r] = (v.real + random.gauss(0, noise), v.imag + random.gauss(0, noise))
+        self.n_sent += n
+        return out
+
     def stream(self):
         t_next = None
         sent = dropped = 0
@@ -200,6 +248,7 @@ class Radio:
                 n_rx, rate = self.n_rx, RATES[self.rate_code]
             if not running:
                 t_next = None
+                self.t_sample0 = None
                 time.sleep(0.01)
                 continue
             spp = 2 * samples_per_frame(n_rx)
@@ -235,8 +284,9 @@ class Radio:
 
     def serve(self):
         threading.Thread(target=self.stream, daemon=True).start()
-        log("fake HL2 %s listening on %s:%d, carrier at %d Hz"
-            % (self.args.mac, self.args.bind or "*", self.args.port, self.args.tone))
+        what = ("%d recorded slots at %d Hz" % (self.iq_slots, self.args.iq_freq) if self.iq is not None
+                else "carrier at %d Hz" % self.args.tone)
+        log("fake HL2 %s listening on %s:%d, %s" % (self.args.mac, self.args.bind or "*", self.args.port, what))
         while True:
             data, addr = self.sock.recvfrom(2048)
             self.handle(data, addr)
@@ -281,6 +331,8 @@ def main():
     p.add_argument("--noise", type=float, default=-80.0, help="noise level per component, dBFS")
     p.add_argument("--drop-every", type=int, default=0, help="skip sending every Nth EP6 packet")
     p.add_argument("--write-golden", metavar="FILE", help="write test packets and exit")
+    p.add_argument("--iq-slots", metavar="FILE", help="play recorded 15 s slots of 48 kHz I/Q (float32 pairs)")
+    p.add_argument("--iq-freq", type=int, default=14_074_000, help="RF frequency of the recorded I/Q (dial)")
     a = p.parse_args()
     if a.write_golden:
         write_golden(a.write_golden)

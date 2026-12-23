@@ -2,12 +2,12 @@
 
 Standalone ESP32-S3 host for a Hermes-Lite 2 over HPSDR Protocol 1 (an
 MIT-licensed clean implementation; Quisk is only used as a behavioural
-reference). Goal: SSB receive and transmit with a frequency readout on I2C,
-no PC.
+reference). Goal: SSB and FT8/FT4 receive and transmit with a small round
+display and a knob, no PC.
 
-Current step: join WiFi, find the HL2 by discovery, stream 48 kHz RX I/Q,
-and log packet rate, loss, reordering and the measured signal level and
-frequency once a second.
+Today it receives: it finds the HL2 by discovery, streams 48 kHz I/Q,
+demodulates SSB to the I2S amplifier, and decodes FT8 or FT4 on the second
+core. Transmit comes next.
 
 ## Build and flash
 
@@ -57,6 +57,38 @@ Options in `idf.py menuconfig` -> HL2 host hardware -> Tuning encoder: pins,
 "Reverse direction" if clockwise tunes down, and counts per detent (use 2 if
 one click moves two steps).
 
+## Modes: SSB, FT8, FT4
+
+A long press on the knob (0.6 s) steps SSB -> FT8 -> FT4 -> SSB.
+
+* **SSB**: the knob tunes by the step; LSB below 10 MHz, USB above.
+* **FT8 / FT4**: the knob hops between the bands' standard dial frequencies
+  (14.074 MHz and so on); the receiver switches to USB with a 100-3100 Hz
+  passband. At the end of each slot the display shows the slot time, the
+  number of decodes and the two strongest; every decode is logged on the
+  serial console in WSJT-X's format.
+
+Decoding needs the clock within about a second of UTC: the board sets it by
+SNTP (`pool.ntp.org`; change it in `idf.py menuconfig` -> HL2 host
+hardware -> FT8/FT4, which also sets the mode at power-up).
+
+How it works: the radio task records each slot's audio (8 kHz, before the
+AGC) into PSRAM, lined up on the UTC slot boundaries (`main/ftx_slot.c`).
+14 s into an FT8 slot (6.5 s for FT4) the buffer goes to a decode task on
+core 0, which runs [ft8_lib](https://github.com/kgoba/ft8_lib) (MIT,
+vendored in `components/ft8_lib`) through `main/ftx_rx.c`: level
+correction, a callsign hash table, DT and an SNR estimate in WSJT-X's 2500 Hz
+convention. `main/ftx_ldpc.c` replaces ft8_lib's LDPC decoder with a faster
+one (same results). A slot takes about 3 s to decode on the board.
+
+How well: on ft8_lib's 22 recordings annotated with WSJT-X's decodes, it
+finds 73% of WSJT-X's messages (with about 1% extra), both on the laptop and
+on the board fed through the fake HL2. In white noise it decodes every
+message down to -17 dB SNR and half of them at about -18.7 dB; WSJT-X's
+limit is about -21 dB. Closing that gap (ordered-statistics decoding,
+signal subtraction and a second pass, a priori information) is future work;
+the benchmark below measures it.
+
 ## Testing without the radio
 
 `tools/fake_hl2.py` stands in for the HL2 on the LAN (run it on a machine on
@@ -68,12 +100,31 @@ as +1000 Hz. `--drop-every N` skips packets to check loss counting.
 python3 tools/fake_hl2.py [--tone HZ] [--drop-every N]
 ```
 
+For FT8 it can play recordings instead, one per UTC 15 s slot, at an RF
+frequency (convert 12 kHz WAVs of one slot each with `test/ftx_mkiq`):
+
+```
+make -C test ftx_mkiq
+test/ftx_mkiq rec.iq /path/to/ft8_lib/test/wav/*.wav
+python3 tools/fake_hl2.py --iq-slots rec.iq --iq-freq 14074000
+```
+
 ## Tests
 
-Protocol packet helpers (`main/hl2_proto.c`) have host unit tests, checked
-against packets encoded by the independent Python fake, and the tuning logic
-(`main/tuning.c`) has its own:
+Host unit tests (C, with AddressSanitizer and UBSan) cover the protocol
+packets (checked against packets from the independent Python fake), tuning,
+the SSB chain and AGC, the resampler and clock-drift loop, and FT8/FT4:
+synthetic signals through the real receive chain, slot capture timing, and
+our LDPC decoder against ft8_lib's.
 
 ```
 make -C test
+```
+
+FT8 decoder benchmark against WSJT-X, on ft8_lib's recordings (CI runs it
+too, and fails below 70% recall):
+
+```
+git clone https://github.com/kgoba/ft8_lib /tmp/ft8_lib
+make -C test bench FT8_WAV_DIR=/tmp/ft8_lib/test/wav MIN_RECALL=70
 ```
