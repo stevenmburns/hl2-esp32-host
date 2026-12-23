@@ -15,3 +15,7 @@ hl2host/test/golden_ep6.bin
 hl2host/test/test_tuning
 hl2host/test/test_ssb
 hl2host/test/test_resamp
+hl2host/test/test_ftx
+hl2host/test/ftx_bench
+hl2host/test/libft8_host.a
+hl2host/test/.ft8obj/

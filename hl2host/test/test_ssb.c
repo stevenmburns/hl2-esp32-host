@@ -37,10 +37,10 @@ static void make_tone(double f, double amp)
 
 // Run a tone through a fresh chain; return output RMS after settling, as a
 // ratio to the input's RMS-equivalent (a real cosine at amp has RMS amp/sqrt2).
-static double gain_at(ssb_mode_t mode, double f, double amp, int *n_out)
+static double gain_pb(ssb_mode_t mode, float lo, float hi, double f, double amp, int *n_out)
 {
     static ssb_rx_t s;
-    ssb_rx_init(&s, mode, 300.0f, 2700.0f);
+    ssb_rx_init(&s, mode, lo, hi);
     make_tone(f, amp);
     int n = ssb_rx_process(&s, iq, N_IN, audio, (int)(sizeof(audio) / sizeof(audio[0])));
     if (n_out) {
@@ -51,6 +51,11 @@ static double gain_at(ssb_mode_t mode, double f, double amp, int *n_out)
         sum += (double)audio[k] * audio[k];
     }
     return sqrt(sum / (n - SETTLE)) / (amp / sqrt(2.0));
+}
+
+static double gain_at(ssb_mode_t mode, double f, double amp, int *n_out)
+{
+    return gain_pb(mode, 300.0f, 2700.0f, f, amp, n_out);
 }
 
 // Frequency of the output tone from zero crossings.
@@ -112,6 +117,38 @@ static void test_usb(void)
         CHECK(db(g) < -reject[i][1], "USB tone at %+.0f Hz only %.1f dB down (want %.0f)", reject[i][0],
               -db(g), reject[i][1]);
     }
+}
+
+// The FT8/FT4 passband: 100-3100 Hz, so the decoder's 200-3000 Hz is flat.
+static void test_digital_passband(void)
+{
+    for (double t = 200.0; t <= 3000.0; t += 100.0) {
+        double g = gain_pb(SSB_USB, 100.0f, 3100.0f, t, 0.5, NULL);
+        CHECK(fabs(db(g)) < 0.2, "digital passband %.0f Hz: %.2f dB", t, db(g));
+    }
+    // The opposite sideband, above the band, and what decimation folds into
+    // 200-3000 Hz: -5000 -> +3000, -6000 -> +2000, 8500 -> +500,
+    // 10900 -> +2900 at 8 kHz.
+    const double reject[][2] = {
+        {-200.0, 70.0},  {-1500.0, 70.0}, {-3000.0, 70.0}, {3300.0, 70.0},
+        {-5000.0, 80.0}, {-6000.0, 80.0}, {8500.0, 80.0},  {10900.0, 80.0},
+    };
+    for (size_t i = 0; i < sizeof(reject) / sizeof(reject[0]); i++) {
+        double g = gain_pb(SSB_USB, 100.0f, 3100.0f, reject[i][0], 0.5, NULL);
+        CHECK(db(g) < -reject[i][1], "digital: tone at %+.0f Hz only %.1f dB down (want %.0f)",
+              reject[i][0], -db(g), reject[i][1]);
+    }
+    // set_passband on a running chain gives the same as a fresh one.
+    static ssb_rx_t s;
+    ssb_rx_init(&s, SSB_USB, 300.0f, 2700.0f);
+    ssb_rx_set_passband(&s, 100.0f, 3100.0f);
+    make_tone(2950.0, 0.5);
+    int n = ssb_rx_process(&s, iq, N_IN, audio, (int)(sizeof(audio) / sizeof(audio[0])));
+    double sum = 0.0;
+    for (int k = SETTLE; k < n; k++) {
+        sum += (double)audio[k] * audio[k];
+    }
+    CHECK(fabs(db(sqrt(sum / (n - SETTLE)) / (0.5 / sqrt(2.0)))) < 0.2, "after set_passband");
 }
 
 static void test_lsb(void)
@@ -230,6 +267,7 @@ int main(void)
     test_fir_design();
     test_usb();
     test_lsb();
+    test_digital_passband();
     test_chunking();
     test_agc();
     if (failures) {

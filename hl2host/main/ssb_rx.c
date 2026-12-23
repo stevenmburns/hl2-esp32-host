@@ -30,8 +30,10 @@ void ssb_rx_init(ssb_rx_t *s, ssb_mode_t mode, float lo_hz, float hi_hz)
     s->mode = mode;
     s->lo_hz = lo_hz;
     s->hi_hz = hi_hz;
-    // -6 dB at 4150 Hz: flat to 3 kHz, 80 dB down by 5.3 kHz.
-    fir_lowpass(s->dec_h, SSB_DEC_TAPS, 4150.0 / SSB_IN_RATE, KAISER_BETA(85.0));
+    // -6 dB at 4000 Hz: flat to 3.1 kHz, 80 dB down by 4.9 kHz. Anything
+    // from 4.9 kHz up folds to 3.1 kHz or above at 8 kHz, outside any
+    // passband we use (the widest is 100-3100 Hz for FT8/FT4).
+    fir_lowpass(s->dec_h, SSB_DEC_TAPS, 4000.0 / SSB_IN_RATE, KAISER_BETA(85.0));
     design_bpf(s);
 }
 
@@ -39,6 +41,15 @@ void ssb_rx_set_mode(ssb_rx_t *s, ssb_mode_t mode)
 {
     if (mode != s->mode) {
         s->mode = mode;
+        design_bpf(s);
+    }
+}
+
+void ssb_rx_set_passband(ssb_rx_t *s, float lo_hz, float hi_hz)
+{
+    if (lo_hz != s->lo_hz || hi_hz != s->hi_hz) {
+        s->lo_hz = lo_hz;
+        s->hi_hz = hi_hz;
         design_bpf(s);
     }
 }

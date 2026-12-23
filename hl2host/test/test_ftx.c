@@ -1,0 +1,374 @@
+// FT8/FT4 receive tests: synthetic signals through the real chain
+// (ssb_rx digital passband -> ftx_rx), and slot capture timing.
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "ftx_rx.h"
+#include "ftx_slot.h"
+#include "ftx_synth.h"
+#include "ssb_rx.h"
+
+static int failures;
+#define CHECK(c, ...)                                                          \
+    do {                                                                       \
+        if (!(c)) {                                                            \
+            fprintf(stderr, "%s:%d: CHECK(%s) failed: ", __FILE__, __LINE__, #c); \
+            fprintf(stderr, __VA_ARGS__);                                      \
+            fprintf(stderr, "\n");                                             \
+            failures++;                                                        \
+        }                                                                      \
+    } while (0)
+
+#define IQ_RATE SSB_IN_RATE
+#define AUDIO_RATE SSB_OUT_RATE
+#define SLOT_MAX_S 15
+#define CAPTURE_FT8_S 14.0
+#define CAPTURE_FT4_S 6.5
+
+static double iqd[2 * IQ_RATE * SLOT_MAX_S];
+static int32_t iq[2 * IQ_RATE * SLOT_MAX_S];
+static float audio[AUDIO_RATE * SLOT_MAX_S];
+static ftx_decode_t dec[FTX_MAX_DECODES];
+
+// Build a slot of I/Q (noise + messages, scaled by level), run it through
+// the digital passband and decode. Returns the decode count.
+static int run_iq(ftx_rx_t *rx, ftx_proto_t proto, const synth_msg_t *msgs, int n_msgs, double level,
+                  uint64_t seed, ftx_stats_t *st)
+{
+    const double capture = proto == FTX_FT4 ? CAPTURE_FT4_S : CAPTURE_FT8_S;
+    const int n = (int)(capture * IQ_RATE);
+    // Noise: total power 1e-4 (-40 dBFS) over 48 kHz, i.e. about -74 dBFS
+    // in 2500 Hz, roughly an HL2 noise floor with the preamp on.
+    const double noise_pow = 1e-4;
+    synth_rng_t r = {.s = seed};
+    double sd = sqrt(noise_pow / 2.0);
+    for (int i = 0; i < 2 * n; i++) {
+        iqd[i] = sd * synth_gauss(&r);
+    }
+    for (int k = 0; k < n_msgs; k++) {
+        synth_add_iq(iqd, n, IQ_RATE, &msgs[k], noise_pow);
+    }
+    for (int i = 0; i < 2 * n; i++) {
+        double v = iqd[i] * level * 8388607.0;
+        iq[i] = (int32_t)lrint(v > 8388607.0 ? 8388607.0 : v < -8388607.0 ? -8388607.0 : v);
+    }
+    static ssb_rx_t s;
+    ssb_rx_init(&s, SSB_USB, 100.0f, 3100.0f);
+    int na = ssb_rx_process(&s, iq, n, audio, (int)(sizeof(audio) / sizeof(audio[0])));
+    return ftx_rx_decode(rx, proto, audio, na, dec, FTX_MAX_DECODES, st);
+}
+
+static const ftx_decode_t *find(int n, const char *text)
+{
+    for (int i = 0; i < n; i++) {
+        if (strcmp(dec[i].text, text) == 0) {
+            return &dec[i];
+        }
+    }
+    return NULL;
+}
+
+static void check_decodes(const char *what, int n, const synth_msg_t *want, int n_want, double snr_tol)
+{
+    for (int k = 0; k < n_want; k++) {
+        const ftx_decode_t *d = find(n, want[k].text);
+        if (want[k].freq_hz < 0) {
+            CHECK(d == NULL, "%s: opposite-sideband \"%s\" was decoded", what, want[k].text);
+            continue;
+        }
+        CHECK(d != NULL, "%s: \"%s\" not decoded", what, want[k].text);
+        if (!d) {
+            continue;
+        }
+        CHECK(fabs(d->freq_hz - want[k].freq_hz) <= 3.2, "%s: \"%s\" at %.1f Hz, sent at %.1f", what,
+              want[k].text, d->freq_hz, want[k].freq_hz);
+        // The chain delays audio by ~14 ms; time resolution is 80 ms (FT8).
+        double dt_tol = want[k].proto == FTX_FT4 ? 0.03 : 0.09;
+        CHECK(fabs(d->dt_s - want[k].dt_s) <= dt_tol, "%s: \"%s\" DT %.3f, sent %.3f", what, want[k].text,
+              d->dt_s, want[k].dt_s);
+        CHECK(fabs(d->snr_db - want[k].snr_db) <= snr_tol, "%s: \"%s\" SNR %.1f dB, sent %.1f", what,
+              want[k].text, d->snr_db, want[k].snr_db);
+    }
+    // Nothing else.
+    int expected = 0;
+    for (int k = 0; k < n_want; k++) {
+        expected += want[k].freq_hz > 0;
+    }
+    CHECK(n == expected, "%s: %d decodes, expected %d", what, n, expected);
+    if (n != expected) {
+        for (int i = 0; i < n; i++) {
+            fprintf(stderr, "   %+5.1f dB %+5.2f s %6.1f Hz  %s\n", dec[i].snr_db, dec[i].dt_s, dec[i].freq_hz,
+                    dec[i].text);
+        }
+    }
+}
+
+static const synth_msg_t ft8_band[] = {
+    {FTX_FT8, "CQ K1ABC FN42", 600.0, 0.0, -8.0},
+    {FTX_FT8, "K1ABC W9XYZ EN37", 1212.5, 0.3, -12.0},
+    {FTX_FT8, "W9XYZ K1ABC -15", 1850.0, -0.2, 0.0},
+    {FTX_FT8, "W9XYZ K1ABC RR73", 2400.0, 0.5, -15.0},
+    {FTX_FT8, "CQ DX G4ABC IO91", 2900.0, 0.1, -5.0},
+    // Strong signal on the wrong sideband: must not appear.
+    {FTX_FT8, "CQ JA1XYZ PM95", -1500.0, 0.0, 10.0},
+};
+#define N_FT8_BAND (int)(sizeof(ft8_band) / sizeof(ft8_band[0]))
+
+static void test_ft8_band(ftx_rx_t *rx)
+{
+    ftx_stats_t st;
+    int n = run_iq(rx, FTX_FT8, ft8_band, N_FT8_BAND, 1.0, 1, &st);
+    check_decodes("FT8", n, ft8_band, N_FT8_BAND, 1.0);
+    printf("  FT8 band: %d decodes from %d candidates\n", n, st.candidates);
+    for (int i = 0; i < n; i++) {
+        printf("   %+5.1f dB %+5.2f s %6.1f Hz  %s\n", dec[i].snr_db, dec[i].dt_s, dec[i].freq_hz, dec[i].text);
+    }
+}
+
+// The level correction makes decoding independent of the input level.
+static void test_levels(ftx_rx_t *rx)
+{
+    const double levels_db[] = {-60.0, -30.0, 18.0};
+    for (size_t i = 0; i < sizeof(levels_db) / sizeof(levels_db[0]); i++) {
+        char what[32];
+        snprintf(what, sizeof(what), "FT8 at %+.0f dB", levels_db[i]);
+        int n = run_iq(rx, FTX_FT8, ft8_band, N_FT8_BAND, pow(10.0, levels_db[i] / 20.0), 1, NULL);
+        check_decodes(what, n, ft8_band, N_FT8_BAND, 1.0);
+    }
+}
+
+static void test_ft4(ftx_rx_t *rx)
+{
+    static const synth_msg_t ft4_band[] = {
+        {FTX_FT4, "CQ K1ABC FN42", 700.0, 0.0, -6.0},
+        {FTX_FT4, "K1ABC W9XYZ EN37", 1500.0, 0.2, -10.0},
+        {FTX_FT4, "W9XYZ K1ABC R-07", 2300.0, -0.1, 3.0},
+        {FTX_FT4, "CQ JA1XYZ PM95", -1200.0, 0.0, 10.0},
+    };
+    ftx_stats_t st;
+    int n = run_iq(rx, FTX_FT4, ft4_band, 4, 1.0, 2, &st);
+    check_decodes("FT4", n, ft4_band, 4, 1.5);
+    printf("  FT4 band: %d decodes from %d candidates\n", n, st.candidates);
+}
+
+// Noise only: no false decodes over many slots.
+static void test_noise_only(ftx_rx_t *rx)
+{
+    int false_decodes = 0;
+    for (int seed = 100; seed < 110; seed++) {
+        false_decodes += run_iq(rx, FTX_FT8, NULL, 0, 1.0, (uint64_t)seed, NULL);
+    }
+    CHECK(false_decodes == 0, "%d false decodes in 10 slots of noise", false_decodes);
+}
+
+
+// ---- Slot capture -----------------------------------------------------------
+// Each test streams "audio" whose value is the sample's index, so a
+// captured buffer shows exactly which samples it holds.
+
+#define SR 8000
+#define CAP (15 * SR)
+static float sb0[CAP], sb1[CAP];
+
+typedef struct {
+    ftx_slot_t s;
+    double true_t0;   // wall time of sample 0, seconds
+    double rate;      // the HL2's true sample rate
+    uint64_t idx;     // next sample index
+    synth_rng_t rng;
+    double max_delay; // arrival delay: uniform 0..max_delay seconds
+    int taken;        // slots the consumer has taken
+    int64_t last_slot;
+    double first_err; // first sample's position error in the last slot, samples
+    double worst_err;
+    int auto_release;
+} stream_t;
+
+static void stream_init(stream_t *st, double t0, double rate, double max_delay)
+{
+    memset(st, 0, sizeof(*st));
+    ftx_slot_init(&st->s, sb0, sb1, CAP, SR);
+    st->true_t0 = t0;
+    st->rate = rate;
+    st->rng.s = 7;
+    st->max_delay = max_delay;
+    st->auto_release = 1;
+}
+
+// Check a handed-over buffer: sample k must be the one taken at slot start
+// + k / SR (allowing for the HL2's rate offset).
+static void consume(stream_t *st)
+{
+    int64_t slot;
+    int b = ftx_slot_take(&st->s, &slot);
+    if (b < 0) {
+        return;
+    }
+    if (slot == st->last_slot && st->taken) {
+        return; // already checked, consumer still holding it
+    }
+    double slot_t = slot * (st->s.slot_us / 1e6);
+    double want0 = (slot_t - st->true_t0) * st->rate; // index at slot start
+    const float *buf = st->s.buf[b];
+    // Skip the silence padding (sample values are indices, so only the very
+    // first sample of the stream is a genuine 0, and it is followed by 1).
+    int k = 0;
+    while (k + 1 < st->s.capture_n && buf[k] == 0.0f && buf[k + 1] != 1.0f) {
+        k++;
+    }
+    double err = buf[k] - (want0 + k * st->rate / SR);
+    st->first_err = err;
+    int last = st->s.capture_n - 1;
+    double err_last = buf[last] - (want0 + last * st->rate / SR);
+    if (fabs(err) > st->worst_err) {
+        st->worst_err = fabs(err);
+    }
+    if (fabs(err_last) > st->worst_err) {
+        st->worst_err = fabs(err_last);
+    }
+    // Contiguous within the buffer.
+    for (int j = k + 1; j < st->s.capture_n; j++) {
+        if (buf[j] != buf[j - 1] + 1.0f) {
+            CHECK(0, "slot %lld: sample %d is %.0f after %.0f", (long long)slot, j, buf[j], buf[j - 1]);
+            break;
+        }
+    }
+    st->taken++;
+    st->last_slot = slot;
+    if (st->auto_release) {
+        ftx_slot_release(&st->s);
+    }
+}
+
+// Stream for `seconds` in 21-sample chunks (one EP6 packet at 8 kHz).
+static void stream_run(stream_t *st, double seconds)
+{
+    static float chunk[21];
+    uint64_t end = st->idx + (uint64_t)(seconds * st->rate);
+    while (st->idx < end) {
+        for (int i = 0; i < 21; i++) {
+            chunk[i] = (float)(st->idx + (uint64_t)i);
+        }
+        double t_last = st->true_t0 + (double)(st->idx + 20) / st->rate;
+        double delay = st->max_delay * synth_uniform(&st->rng);
+        ftx_slot_push(&st->s, chunk, 21, (int64_t)llround((t_last + delay) * 1e6));
+        st->idx += 21;
+        consume(st);
+    }
+}
+
+static void test_slot_alignment(void)
+{
+    static stream_t st;
+    // Join 3 s into a slot (t0 = 1.5e9 s is a slot boundary for FT8 and FT4): that slot is
+    // skipped, the next ones are captured from their first sample.
+    stream_init(&st, 1.5e9 + 3.0, SR, 0.0);
+    stream_run(&st, 60.0);
+    CHECK(st.s.skipped == 1, "skipped %u", st.s.skipped);
+    CHECK(st.taken == 3, "took %d slots", st.taken); // the slots at 15, 30 and 45 s
+    CHECK(st.worst_err <= 1.0, "alignment error %.1f samples", st.worst_err);
+    CHECK(st.s.dropped == 0 && st.s.reanchored == 0, "dropped %u reanchored %u", st.s.dropped,
+          st.s.reanchored);
+
+    // Joining 0.3 s in: captured, with 0.3 s of silence first.
+    stream_init(&st, 1.5e9 + 0.3, SR, 0.0);
+    int64_t slot;
+    stream_run(&st, 14.0); // ends at 14.3 s: past the 14.0 s capture
+    CHECK(st.taken == 1 && st.s.skipped == 0, "late join: took %d, skipped %u", st.taken, st.s.skipped);
+    CHECK(st.worst_err <= 1.0, "late join: alignment error %.1f samples", st.worst_err);
+    (void)slot;
+}
+
+static void test_slot_jitter_and_drift(void)
+{
+    static stream_t st;
+    // WiFi bursts: arrivals 0..30 ms late. The anchor averages them out to
+    // the mean delay, 15 ms = 120 samples, which shows as samples arriving
+    // "early" in the buffer.
+    stream_init(&st, 1.5e9 + 0.0, SR, 0.030);
+    stream_run(&st, 300.0);
+    CHECK(st.worst_err <= 0.030 * SR, "jitter: worst alignment %.0f samples", st.worst_err);
+    CHECK(st.s.reanchored == 0, "reanchored %u", st.s.reanchored);
+    CHECK(st.taken >= 19, "took %d", st.taken);
+
+    // HL2 clock 200 ppm fast for 20 minutes: the anchor follows it.
+    stream_init(&st, 1.5e9 + 0.0, SR * (1.0 + 200e-6), 0.0);
+    stream_run(&st, 1200.0);
+    // The anchor lags a drifting clock by drift x tau = 2 ms, and a buffer
+    // filled at the fast rate is 200 ppm x 14 s = 2.8 ms long at its end.
+    // Without tracking the error would reach 240 ms after 20 minutes.
+    CHECK(st.worst_err <= 0.008 * SR, "drift: worst alignment %.0f samples", st.worst_err);
+    CHECK(st.s.reanchored == 0, "reanchored %u", st.s.reanchored);
+}
+
+static void test_slot_busy_and_gap(void)
+{
+    static stream_t st;
+    stream_init(&st, 1.5e9 + 0.0, SR, 0.0);
+    st.auto_release = 0;
+    stream_run(&st, 14.5); // slot 0 handed over and held
+    CHECK(st.taken == 1, "took %d", st.taken);
+    int64_t s0;
+    int b0 = ftx_slot_take(&st.s, &s0);
+    float first = st.s.buf[b0][100];
+    stream_run(&st, 15.0); // slot 1 completes while slot 0 is held
+    CHECK(st.s.dropped == 1, "dropped %u", st.s.dropped);
+    CHECK(st.s.buf[b0][100] == first, "held buffer was overwritten");
+    ftx_slot_release(&st.s);
+    st.auto_release = 1;
+    stream_run(&st, 15.0); // slot 2 goes through
+    CHECK(st.taken == 2 && st.s.captured == 2, "took %d captured %u", st.taken, st.s.captured);
+
+    // A 2 s gap in the stream (HL2 restarted): re-anchor, skip the slot in
+    // progress, then carry on.
+    stream_init(&st, 1.5e9 + 0.0, SR, 0.0);
+    stream_run(&st, 20.0);
+    st.true_t0 += 2.0; // samples now arrive 2 s later than the count implies
+    stream_run(&st, 40.0);
+    CHECK(st.s.reanchored == 1, "reanchored %u", st.s.reanchored);
+    CHECK(st.worst_err <= 1.0, "after gap: alignment %.1f samples", st.worst_err);
+    CHECK(st.taken == 3, "took %d", st.taken); // 0, then 30 and 45 s (15 s slot cut by the gap)
+
+    // A 0.6 s jump 3 s into a slot: that slot must not be handed over with
+    // its two halves misaligned.
+    stream_init(&st, 1.5e9 + 0.0, SR, 0.0);
+    stream_run(&st, 18.0);
+    st.true_t0 += 0.6;
+    stream_run(&st, 30.0);
+    CHECK(st.s.reanchored == 1 && st.s.skipped == 1, "small jump: reanchored %u skipped %u", st.s.reanchored,
+          st.s.skipped);
+    CHECK(st.worst_err <= 1.0, "small jump: alignment %.1f samples", st.worst_err);
+    CHECK(st.taken == 2, "small jump: took %d", st.taken); // the slots at 0 and 30 s
+
+    // FT4: 7.5 s slots, 6.5 s captured.
+    stream_init(&st, 1.5e9 + 0.0, SR, 0.0);
+    ftx_slot_set_period(&st.s, 7.5, 6.5);
+    stream_run(&st, 30.0);
+    CHECK(st.taken == 4 && st.s.capture_n == 52000, "FT4: took %d, capture %d", st.taken, st.s.capture_n);
+}
+
+int main(void)
+{
+    test_slot_alignment();
+    test_slot_jitter_and_drift();
+    test_slot_busy_and_gap();
+
+    ftx_rx_t *rx = ftx_rx_create(AUDIO_RATE);
+    CHECK(rx != NULL, "create");
+    if (!rx) {
+        return 1;
+    }
+    test_ft8_band(rx);
+    test_levels(rx);
+    test_ft4(rx);
+    test_noise_only(rx);
+    ftx_rx_free(rx);
+    if (failures) {
+        fprintf(stderr, "%d failure(s)\n", failures);
+        return 1;
+    }
+    printf("ftx: all tests passed\n");
+    return 0;
+}

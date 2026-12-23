@@ -12,7 +12,7 @@
 #define SSB_IN_RATE 48000
 #define SSB_DECIM 6
 #define SSB_OUT_RATE (SSB_IN_RATE / SSB_DECIM)
-#define SSB_DEC_TAPS 109  // passband to 3 kHz, >= 80 dB from 5.3 kHz (what folds onto 0..2.7 kHz)
+#define SSB_DEC_TAPS 145  // flat to 3.1 kHz, >= 80 dB from 4.9 kHz (what folds onto 0..3.1 kHz)
 #define SSB_BPF_TAPS 193  // 200 Hz transitions, >= 70 dB stopband
 
 typedef enum { SSB_USB, SSB_LSB } ssb_mode_t;
@@ -33,8 +33,10 @@ typedef struct {
 
 // lo_hz and hi_hz are the audio passband's -6 dB edges, e.g. 300 and 2700.
 void ssb_rx_init(ssb_rx_t *s, ssb_mode_t mode, float lo_hz, float hi_hz);
-// Change sideband or passband; filter history is kept.
+// Change sideband; filter history is kept.
 void ssb_rx_set_mode(ssb_rx_t *s, ssb_mode_t mode);
+// Change the passband edges (within 0..3100 Hz); filter history is kept.
+void ssb_rx_set_passband(ssb_rx_t *s, float lo_hz, float hi_hz);
 
 // iq: n_in interleaved I,Q pairs as 24-bit values in int32 (HL2 EP6 samples).
 // Writes up to audio_cap samples of audio (full scale = 1.0) and returns how
