@@ -5,6 +5,7 @@
 #include "agc.h"
 #include "audio_out.h"
 #include "encoder.h"
+#include "ftx_board_bench.h"
 #include "ftx_task.h"
 #include "esp_timer.h"
 #include "resamp.h"
@@ -204,6 +205,7 @@ static void on_stats(const hl2_stream_stats_t *s)
 
 void app_main(void)
 {
+    ftx_board_bench_run(); // only with CONFIG_HL2_FTX_BOARD_BENCH
     // The display is optional: the radio keeps working without it.
     if (ui_init() != ESP_OK) {
         ESP_LOGE(TAG, "display init failed; continuing without it");

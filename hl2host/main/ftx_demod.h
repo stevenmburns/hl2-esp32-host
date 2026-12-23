@@ -61,3 +61,10 @@ bool ftx_demod_decode_ap(ftx_demod_t *d, ftx_proto_t proto, float f0_hz, float t
 
 // Experimental: OSD's acceptance limit under a hypothesis (as max_dist).
 void ftx_demod_set_ap(float max_dist);
+
+// Time per stage, microseconds, summed over calls (only when built with
+// FTX_DEMOD_PROFILE; zero otherwise).
+typedef struct {
+    int64_t load_us, baseband_us, search_us, llr_us, bp_us, osd_us;
+} ftx_demod_prof_t;
+extern ftx_demod_prof_t ftx_demod_prof;

@@ -12,6 +12,45 @@
 
 #include "ftx_osd.h"
 
+// The prefix sums and alignment scores: double, or float, which the
+// ESP32-S3's FPU does in hardware (double is done in software there).
+#ifdef ESP_PLATFORM
+#include "sdkconfig.h"
+#endif
+#if defined(FTX_DEMOD_DOUBLE) || defined(CONFIG_HL2_FTX_DEMOD_DOUBLE)
+typedef double acc_t;
+#else
+typedef float acc_t;
+#endif
+
+// Time per stage, when built with FTX_DEMOD_PROFILE.
+ftx_demod_prof_t ftx_demod_prof;
+#ifdef FTX_DEMOD_PROFILE
+#ifdef ESP_PLATFORM
+#include "esp_timer.h"
+#define PROF_NOW() esp_timer_get_time()
+#else
+#include <time.h>
+static int64_t prof_now(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (int64_t)ts.tv_sec * 1000000 + ts.tv_nsec / 1000;
+}
+#define PROF_NOW() prof_now()
+#endif
+#define PROF_BEGIN() int64_t prof_t = PROF_NOW()
+#define PROF_MARK(field)                                                                                              \
+    do {                                                                                                              \
+        int64_t prof_n = PROF_NOW();                                                                                  \
+        ftx_demod_prof.field += prof_n - prof_t;                                                                      \
+        prof_t = prof_n;                                                                                              \
+    } while (0)
+#else
+#define PROF_BEGIN() (void)0
+#define PROF_MARK(field) (void)0
+#endif
+
 // Baseband: NB samples over the whole (zero-padded) slot, so the rate is
 // sample_rate * NB / nfft (250 Hz for 8 kHz audio): 40 samples an FT8
 // symbol, 12 an FT4 one.
@@ -33,7 +72,7 @@ struct ftx_demod {
     float *time;        // nfft
     kiss_fft_cpx *spec; // nfft / 2 + 1
     kiss_fft_cpx *bb_f, *bb;
-    double *pre_re, *pre_im; // prefix sums, MAX_TONES x span
+    acc_t *pre_re, *pre_im; // prefix sums, MAX_TONES x span
     int span_cap;
 };
 
@@ -112,8 +151,8 @@ ftx_demod_t *ftx_demod_create(int sample_rate, float max_s)
     d->bb_f = malloc(sizeof(kiss_fft_cpx) * NB);
     d->bb = malloc(sizeof(kiss_fft_cpx) * NB);
     d->span_cap = NB + 1;
-    d->pre_re = malloc(sizeof(double) * MAX_TONES * (size_t)d->span_cap);
-    d->pre_im = malloc(sizeof(double) * MAX_TONES * (size_t)d->span_cap);
+    d->pre_re = malloc(sizeof(acc_t) * MAX_TONES * (size_t)d->span_cap);
+    d->pre_im = malloc(sizeof(acc_t) * MAX_TONES * (size_t)d->span_cap);
     if (!d->fwd || !d->inv || !d->time || !d->spec || !d->bb_f || !d->bb || !d->pre_re || !d->pre_im) {
         ftx_demod_free(d);
         return NULL;
@@ -143,9 +182,11 @@ void ftx_demod_load(ftx_demod_t *d, const float *audio, int n)
     if (n > d->nfft) {
         n = d->nfft;
     }
+    PROF_BEGIN();
     memcpy(d->time, audio, sizeof(float) * (size_t)n);
     memset(d->time + n, 0, sizeof(float) * (size_t)(d->nfft - n));
     kiss_fftr(d->fwd, d->time, d->spec);
+    PROF_MARK(load_us);
 }
 
 // The band around fc_hz, at the baseband rate; returns the exact centre
@@ -175,35 +216,35 @@ static void prefix(ftx_demod_t *d, const layout_t *L, float df, int q0, int span
 {
     for (int k = 0; k < L->n_tones; k++) {
         double w = 2.0 * M_PI * (((double)k - (L->n_tones - 1) / 2.0) * L->spacing + df) / d->bb_rate;
-        double cr = cos(w * q0), ci = -sin(w * q0); // exp(-j w q)
-        const double sr = cos(w), si = -sin(w);
-        double ar = 0.0, ai = 0.0;
-        double *pr = d->pre_re + (size_t)k * d->span_cap, *pi = d->pre_im + (size_t)k * d->span_cap;
-        pr[0] = pi[0] = 0.0;
+        acc_t cr = (acc_t)cos(w * q0), ci = (acc_t)-sin(w * q0); // exp(-j w q)
+        const acc_t sr = (acc_t)cos(w), si = (acc_t)-sin(w);
+        acc_t ar = 0, ai = 0;
+        acc_t *pr = d->pre_re + (size_t)k * d->span_cap, *pi = d->pre_im + (size_t)k * d->span_cap;
+        pr[0] = pi[0] = 0;
         for (int i = 0; i < span; i++) {
             int q = q0 + i;
             if (q >= 0 && q < NB) {
-                double zr = d->bb[q].r, zi = d->bb[q].i;
+                acc_t zr = d->bb[q].r, zi = d->bb[q].i;
                 ar += zr * cr - zi * ci;
                 ai += zr * ci + zi * cr;
             }
             pr[i + 1] = ar;
             pi[i + 1] = ai;
-            double t = cr * sr - ci * si;
+            acc_t t = cr * sr - ci * si;
             ci = cr * si + ci * sr;
             cr = t;
-            if ((i & 255) == 255) { // keep the rotation on the unit circle
-                double g = 1.0 / sqrt(cr * cr + ci * ci);
+            if ((i & 63) == 63) { // keep the rotation on the unit circle
+                acc_t g = (acc_t)1.5 - (acc_t)0.5 * (cr * cr + ci * ci); // ~1 / |c|, |c| near 1
                 cr *= g, ci *= g;
             }
         }
     }
 }
 
-static inline double tone_pow(const ftx_demod_t *d, int k, int a, int b)
+static inline acc_t tone_pow(const ftx_demod_t *d, int k, int a, int b)
 {
-    const double *pr = d->pre_re + (size_t)k * d->span_cap, *pi = d->pre_im + (size_t)k * d->span_cap;
-    double re = pr[b] - pr[a], im = pi[b] - pi[a];
+    const acc_t *pr = d->pre_re + (size_t)k * d->span_cap, *pi = d->pre_im + (size_t)k * d->span_cap;
+    acc_t re = pr[b] - pr[a], im = pi[b] - pi[a];
     return re * re + im * im;
 }
 
@@ -248,7 +289,9 @@ static bool demod_llr(ftx_demod_t *d, ftx_proto_t proto, float f0_hz, float t0_s
     layout_t L;
     layout(&L, proto, d->bb_rate);
     const float half_bw = (L.n_tones - 1) / 2.0f * L.spacing;
+    PROF_BEGIN();
     const float fc = baseband(d, f0_hz + half_bw, half_bw + L.spacing * 1.5f, half_bw + L.spacing * 3.5f);
+    PROF_MARK(baseband_us);
     // f0 of the band's centre bin; df below is relative to it.
     const float f0c = fc - half_bw;
     const float df_max = 0.4f * L.spacing, df_step = L.spacing / 25.0f;
@@ -262,30 +305,31 @@ static bool demod_llr(ftx_demod_t *d, ftx_proto_t proto, float f0_hz, float t0_s
 
     float best_df = 0.0f;
     int best_p = p0;
-    double best = -1.0;
+    acc_t best = -1;
     for (float df = (f0_hz - f0c) - df_max; df <= (f0_hz - f0c) + df_max + 1e-4f; df += df_step) {
         prefix(d, &L, df, q0, span);
         for (int p = p0 - p_range; p <= p0 + p_range; p++) {
-            double sync = 0.0, all = 0.0;
+            acc_t sync = 0, all = 0;
             for (int s = 0; s < L.nn; s++) {
                 if (!L.is_sync[s]) {
                     continue;
                 }
                 int a = p - q0 + s * L.sps, b = a + L.sps;
-                double tot = 0.0;
+                acc_t tot = 0;
                 for (int k = 0; k < L.n_tones; k++) {
                     tot += tone_pow(d, k, a, b);
                 }
                 sync += tone_pow(d, L.sync_tone[s], a, b);
                 all += tot;
             }
-            double score = all > 0.0 ? sync / all : 0.0;
+            acc_t score = all > 0 ? sync / all : 0;
             if (score > best) {
                 best = score, best_df = df, best_p = p;
             }
         }
     }
 
+    PROF_MARK(search_us);
     // Demodulate at the best alignment.
     prefix(d, &L, best_df, q0, span);
     *f0_out = f0c + best_df;
@@ -349,6 +393,7 @@ static bool demod_llr(ftx_demod_t *d, ftx_proto_t proto, float f0_hz, float t0_s
         }
     }
     if (metric == 2) {
+        PROF_MARK(llr_us);
         return true; // exact likelihoods: no rescaling
     }
     // As ft8_lib: scale to a fixed variance.
@@ -365,6 +410,7 @@ static bool demod_llr(ftx_demod_t *d, ftx_proto_t proto, float f0_hz, float t0_s
     for (int i = 0; i < FTX_LDPC_N; i++) {
         log174[i] *= g;
     }
+    PROF_MARK(llr_us);
     return true;
 }
 
@@ -375,7 +421,9 @@ static bool decode_llr(ftx_proto_t proto, const float log174[FTX_LDPC_N], int ld
                        float max_dist, ftx_message_t *msg, int *ldpc_errors, uint8_t plain[FTX_LDPC_N])
 {
     int errors = 0;
+    PROF_BEGIN();
     bp_decode((float *)log174, ldpc_iterations, plain, &errors);
+    PROF_MARK(bp_us);
     if (ldpc_errors) {
         *ldpc_errors = errors;
     }
@@ -384,6 +432,7 @@ static bool decode_llr(ftx_proto_t proto, const float log174[FTX_LDPC_N], int ld
             return false;
         }
         float dist = ftx_osd_decode(log174, s_osd_depth, s_osd_pairs, plain);
+        PROF_MARK(osd_us);
         if (dist > max_dist * total) {
             return false;
         }
