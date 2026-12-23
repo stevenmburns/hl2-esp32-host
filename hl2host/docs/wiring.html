@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HL2 host — ESP32-S3 wiring</title>
+<style>
+  @page { size: letter; margin: 0.4in; }
+  * { box-sizing: border-box; }
+  body { font: 10pt/1.3 "Helvetica Neue", Arial, sans-serif; color: #111; margin: 0; }
+  header { display: flex; justify-content: space-between; align-items: baseline;
+           border-bottom: 2px solid #111; padding-bottom: 4px; margin-bottom: 10px; }
+  h1 { font-size: 16pt; margin: 0; }
+  header .meta { font-size: 8.5pt; color: #555; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; }
+  section { break-inside: avoid; border: 1px solid #bbb; border-radius: 4px; padding: 6px 8px 8px; }
+  section.wide { grid-column: 1 / -1; }
+  h2 { font-size: 11pt; margin: 0 0 2px; }
+  h2 .n { display: inline-block; width: 1.4em; height: 1.4em; line-height: 1.4em; text-align: center;
+          border-radius: 50%; background: #111; color: #fff; font-size: 9pt; margin-right: 4px; }
+  .when { font-size: 8.5pt; color: #555; margin: 0 0 5px; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: 1px 5px; border-bottom: 1px solid #ddd; vertical-align: top; }
+  th { font-size: 8.5pt; text-transform: uppercase; letter-spacing: .03em; color: #444; border-bottom: 1.5px solid #888; }
+  td.pin { font-family: Menlo, Consolas, monospace; font-weight: 700; white-space: nowrap; }
+  td.pwr { color: #a00; } td.gnd { color: #555; }
+  .check { width: 14px; }
+  .check::before { content: ""; display: inline-block; width: 9px; height: 9px; border: 1px solid #555; }
+  .note { font-size: 8.5pt; margin: 5px 0 0; }
+  .warn { background: #fff4d6; border-left: 3px solid #d89b00; padding: 3px 6px; }
+  .or { font-size: 8.5pt; font-weight: 700; color: #555; margin: 6px 0 2px; }
+  ul { margin: 4px 0 0; padding-left: 16px; }
+  li { margin: 2px 0; }
+  .diagram { font-family: Menlo, Consolas, monospace; font-size: 8pt; line-height: 1.15; margin: 4px 0 0; white-space: pre; }
+  .pinmap { columns: 2; font-size: 8.5pt; margin: 2px 0 0; padding: 0; list-style: none; }
+  .pinmap li { margin: 0; }
+  .pinmap b { font-family: Menlo, Consolas, monospace; display: inline-block; width: 6.5em; }
+</style>
+</head>
+<body>
+<header>
+  <h1>HL2 host — ESP32-S3 wiring</h1>
+  <span class="meta">N16R8 dev board · all logic is 3.3 V · wire with USB unplugged</span>
+</header>
+
+<div class="grid">
+
+<section>
+  <h2><span class="n">1</span>Round display (GC9A01)</h2>
+  <p class="when">1.28" 240×240, SPI. Keep wires under ~15 cm (40 MHz).</p>
+  <table>
+    <tr><th class="check"></th><th>Display</th><th>ESP32-S3</th></tr>
+    <tr><td class="check"></td><td>VCC</td><td class="pin pwr">3V3</td></tr>
+    <tr><td class="check"></td><td>GND</td><td class="pin gnd">GND</td></tr>
+    <tr><td class="check"></td><td>SCL</td><td class="pin">GPIO12</td></tr>
+    <tr><td class="check"></td><td>SDA</td><td class="pin">GPIO11</td></tr>
+    <tr><td class="check"></td><td>CS</td><td class="pin">GPIO10</td></tr>
+    <tr><td class="check"></td><td>DC</td><td class="pin">GPIO9</td></tr>
+    <tr><td class="check"></td><td>RST</td><td class="pin">GPIO14</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2><span class="n">2</span>Tuning encoder (5-pin EC11)</h2>
+  <p class="when">Internal pull-ups are used: no resistors needed.</p>
+  <table>
+    <tr><th class="check"></th><th>Encoder</th><th>ESP32-S3</th></tr>
+    <tr><td class="check"></td><td>A (outer of the 3)</td><td class="pin">GPIO4</td></tr>
+    <tr><td class="check"></td><td>C (middle of the 3)</td><td class="pin gnd">GND</td></tr>
+    <tr><td class="check"></td><td>B (other outer)</td><td class="pin">GPIO5</td></tr>
+    <tr><td class="check"></td><td>Switch pin 1</td><td class="pin">GPIO6</td></tr>
+    <tr><td class="check"></td><td>Switch pin 2</td><td class="pin gnd">GND</td></tr>
+  </table>
+<p class="note">Pins: the side with <b>3 pins</b> is A–C–B (C in the middle); the side with <b>2 pins</b> is the push switch.</p>
+  <p class="note">Clockwise tunes down? Swap A and B (or flip the setting).</p>
+</section>
+
+<section>
+  <h2><span class="n">3</span>Ethernet (W5500)</h2>
+  <p class="when">SPI bus 2, separate from the display.</p>
+  <table>
+    <tr><th class="check"></th><th>W5500</th><th>ESP32-S3</th></tr>
+    <tr><td class="check"></td><td>VCC</td><td class="pin pwr">3V3 or 5V *</td></tr>
+    <tr><td class="check"></td><td>GND</td><td class="pin gnd">GND</td></tr>
+    <tr><td class="check"></td><td>SCLK</td><td class="pin">GPIO18</td></tr>
+    <tr><td class="check"></td><td>MOSI / DI</td><td class="pin">GPIO17</td></tr>
+    <tr><td class="check"></td><td>MISO / DO</td><td class="pin">GPIO16</td></tr>
+    <tr><td class="check"></td><td>CS / SCS</td><td class="pin">GPIO15</td></tr>
+    <tr><td class="check"></td><td>INT</td><td class="pin">GPIO7</td></tr>
+    <tr><td class="check"></td><td>RST</td><td class="pin">GPIO8</td></tr>
+  </table>
+  <p class="note warn">* Check the module: 3V3-only boards (e.g. "W5500 Lite") have no regulator; 5V only if it is marked 5V or has one.</p>
+</section>
+
+<section>
+  <h2><span class="n">4</span>Audio — wire <u>one</u> option</h2>
+  <p class="or">A · MAX98357A amp + INMP441 mic (speaker)</p>
+  <table>
+    <tr><th class="check"></th><th>Signal</th><th>ESP32-S3</th></tr>
+    <tr><td class="check"></td><td>Amp VIN</td><td class="pin pwr">5V</td></tr>
+    <tr><td class="check"></td><td>Mic VDD</td><td class="pin pwr">3V3</td></tr>
+    <tr><td class="check"></td><td>Amp GND, mic GND, mic L/R</td><td class="pin gnd">GND</td></tr>
+    <tr><td class="check"></td><td>Amp BCLK + mic SCK</td><td class="pin">GPIO40</td></tr>
+    <tr><td class="check"></td><td>Amp LRC + mic WS</td><td class="pin">GPIO41</td></tr>
+    <tr><td class="check"></td><td>Amp DIN</td><td class="pin">GPIO42</td></tr>
+    <tr><td class="check"></td><td>Mic SD</td><td class="pin">GPIO39</td></tr>
+  </table>
+  <p class="or">B · SGTL5000 codec (headphones + electret mic)</p>
+  <table>
+    <tr><th class="check"></th><th>Codec</th><th>ESP32-S3</th></tr>
+    <tr><td class="check"></td><td>3.3V / GND</td><td class="pin"><span class="pwr">3V3</span> / <span class="gnd">GND</span></td></tr>
+    <tr><td class="check"></td><td>BCLK</td><td class="pin">GPIO40</td></tr>
+    <tr><td class="check"></td><td>LRCLK</td><td class="pin">GPIO41</td></tr>
+    <tr><td class="check"></td><td>TX (data into codec)</td><td class="pin">GPIO42</td></tr>
+    <tr><td class="check"></td><td>RX (data from codec)</td><td class="pin">GPIO39</td></tr>
+    <tr><td class="check"></td><td>MCLK</td><td class="pin">GPIO38</td></tr>
+    <tr><td class="check"></td><td>SDA / SCL</td><td class="pin">GPIO1 / GPIO2</td></tr>
+  </table>
+  <p class="note">Electret: capsule to MIC + GND pads (codec supplies bias). PTT button later: GPIO21 to GND.</p>
+</section>
+
+<section class="wide">
+  <h2>Rules and reminders</h2>
+  <ul>
+    <li><b>Never use GPIO0, 3, 45, 46</b> (read at boot) · GPIO19/20 are USB · GPIO43/44 are the serial port · GPIO48 is the on-board RGB LED.</li>
+    <li>All grounds can share one GND rail on the breadboard. Nothing here takes 5 V on a signal pin.</li>
+    <li>Plug USB back into the same port as before (the one that shows up as <code>/dev/ttyACM0</code>) to flash and read logs.</li>
+    <li>Display looks wrong? Mirrored text, red/blue swapped, inverted or garbled picture are each one setting in <code>idf.py menuconfig</code> → HL2 host hardware.</li>
+  </ul>
+  <p class="or">GPIO map</p>
+  <ul class="pinmap">
+    <li><b>1, 2</b> codec I2C (option B)</li>
+    <li><b>4, 5, 6</b> encoder A, B, switch</li>
+    <li><b>7, 8</b> W5500 INT, RST</li>
+    <li><b>9–12, 14</b> display</li>
+    <li><b>15–18</b> W5500 SPI</li>
+    <li><b>21</b> PTT (future)</li>
+    <li><b>38–42</b> audio I2S</li>
+    <li><b>48</b> RGB LED (on board)</li>
+  </ul>
+</section>
+
+</div>
+</body>
+</html>

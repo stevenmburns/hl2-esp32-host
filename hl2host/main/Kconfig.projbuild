@@ -1,0 +1,85 @@
+menu "HL2 host hardware"
+
+    menu "Round display (GC9A01, SPI)"
+        config HL2_LCD_PIN_SCLK
+            int "SCL (SPI clock) GPIO"
+            default 12
+        config HL2_LCD_PIN_MOSI
+            int "SDA (SPI data) GPIO"
+            default 11
+        config HL2_LCD_PIN_CS
+            int "CS GPIO"
+            default 10
+        config HL2_LCD_PIN_DC
+            int "DC GPIO"
+            default 9
+        config HL2_LCD_PIN_RST
+            int "RST GPIO"
+            default 14
+        config HL2_LCD_SPI_MHZ
+            int "SPI clock (MHz)"
+            range 1 80
+            default 40
+            help
+                Lower this if the picture is corrupted (long wires).
+        config HL2_LCD_INVERT_COLORS
+            bool "Invert colours"
+            default y
+            help
+                Most GC9A01 modules need this. Turn it off if black and
+                white are swapped.
+        config HL2_LCD_BGR
+            bool "BGR colour order"
+            default y
+            help
+                Turn off if red and blue are swapped.
+        config HL2_LCD_MIRROR_X
+            bool "Mirror horizontally"
+            default y
+            help
+                Flip this if the text reads backwards.
+        config HL2_LCD_MIRROR_Y
+            bool "Mirror vertically"
+            default n
+            help
+                Flip this if the picture is upside down (with mirror X
+                also flipped, this rotates it 180 degrees).
+    endmenu
+
+    menu "Audio output (I2S)"
+        config HL2_I2S_PIN_BCLK
+            int "BCLK GPIO"
+            default 40
+        config HL2_I2S_PIN_WS
+            int "LRC / WS GPIO"
+            default 41
+        config HL2_I2S_PIN_DOUT
+            int "Data out (amp DIN) GPIO"
+            default 42
+    endmenu
+
+    menu "Tuning encoder"
+        config HL2_ENC_PIN_A
+            int "A (CLK) GPIO"
+            default 4
+        config HL2_ENC_PIN_B
+            int "B (DT) GPIO"
+            default 5
+        config HL2_ENC_PIN_SW
+            int "Push switch (SW) GPIO"
+            default 6
+        config HL2_ENC_COUNTS_PER_DETENT
+            int "Quadrature counts per detent"
+            range 1 8
+            default 4
+            help
+                Most EC11 encoders go through a full A/B cycle (4 counts)
+                per click. Use 2 if one click moves two steps.
+        config HL2_ENC_REVERSE
+            bool "Reverse direction"
+            default n
+            help
+                Turn on if clockwise tunes down (same as swapping A and B).
+    endmenu
+
+endmenu
