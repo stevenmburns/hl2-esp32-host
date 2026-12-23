@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  host-tests:
+    name: Host tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run DSP and protocol tests (ASan + UBSan)
+        run: make -C hl2host/test
+
+  firmware:
+    name: Firmware build (ESP-IDF v6.1.1)
+    runs-on: ubuntu-latest
+    container: espressif/idf:v6.1.1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use the example WiFi secrets
+        run: cp hl2host/main/wifi_secrets.example.h hl2host/main/wifi_secrets.h
+      - name: Build
+        shell: bash
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          . "$IDF_PATH/export.sh"
+          cd hl2host
+          idf.py set-target esp32s3
+          idf.py build
