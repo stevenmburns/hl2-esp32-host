@@ -56,8 +56,8 @@ struct ftx_rx {
     float *col_noise; // noise power per waterfall column
     uint8_t *col_lvl; // mean level per waterfall column
     uint8_t *column;  // scratch: one waterfall column
-    float *work;      // the slot's audio, scaled; signals are subtracted from it
     int max_samples;
+    ftx_stream_t *own; // for ftx_rx_decode, made on first use
     ftx_sub_t *sub;
     int passes;
     int64_t budget_us; // 0: none
@@ -128,6 +128,7 @@ static ftx_callsign_hash_interface_t s_hash_if = {.lookup_hash = hash_lookup, .s
 // ---- Setup ------------------------------------------------------------------
 
 static void power_table_init(void);
+static void monitor_setup(monitor_t *mon, int p, int rate);
 
 float ftx_slot_seconds(ftx_proto_t proto) { return proto == FTX_FT4 ? FT4_SLOT_TIME : FT8_SLOT_TIME; }
 
@@ -139,19 +140,11 @@ ftx_rx_t *ftx_rx_create(int sample_rate)
     }
     power_table_init();
     rx->rate = sample_rate;
-    for (int p = 0; p < 2; p++) {
-        monitor_config_t cfg = {
-            .f_min = FTX_F_MIN_HZ,
-            .f_max = FTX_F_MAX_HZ,
-            .sample_rate = sample_rate,
-            .time_osr = TIME_OSR,
-            .freq_osr = FREQ_OSR,
-            .protocol = p == FTX_FT8 ? FTX_PROTOCOL_FT8 : FTX_PROTOCOL_FT4,
-        };
-        monitor_init(&rx->mon[p], &cfg);
-    }
+    // For the passes after the first, which rebuild the waterfall from the
+    // audio with signals subtracted.
+    monitor_setup(&rx->mon[0], 0, sample_rate);
+    monitor_setup(&rx->mon[1], 1, sample_rate);
     rx->max_samples = (int)(FT8_SLOT_TIME * sample_rate);
-    rx->work = malloc(sizeof(float) * (size_t)rx->max_samples);
     rx->sub = ftx_sub_create(sample_rate, rx->max_samples);
     rx->passes = FTX_DEFAULT_PASSES;
     int cols = 0, rows = 0;
@@ -163,7 +156,7 @@ ftx_rx_t *ftx_rx_create(int sample_rate)
     rx->col_noise = malloc(sizeof(float) * (size_t)cols);
     rx->col_lvl = malloc((size_t)cols);
     rx->column = malloc((size_t)(rows > cols ? rows : cols));
-    if (!rx->work || !rx->sub || !rx->col_noise || !rx->col_lvl || !rx->column || !rx->mon[0].wf.mag || !rx->mon[1].wf.mag) {
+    if (!rx->sub || !rx->col_noise || !rx->col_lvl || !rx->column || !rx->mon[0].wf.mag || !rx->mon[1].wf.mag) {
         ftx_rx_free(rx);
         return NULL;
     }
@@ -183,12 +176,135 @@ void ftx_rx_free(ftx_rx_t *rx)
     }
     monitor_free(&rx->mon[0]);
     monitor_free(&rx->mon[1]);
-    free(rx->work);
+    ftx_stream_free(rx->own);
     ftx_sub_free(rx->sub);
     free(rx->col_noise);
     free(rx->col_lvl);
     free(rx->column);
     free(rx);
+}
+
+// ---- Stream ---------------------------------------------------------------------
+
+struct ftx_stream {
+    monitor_t mon[2]; // indexed by ftx_proto_t
+    int rate;
+    float *work; // the slot's audio, scaled once the gain is known
+    int max_samples;
+    ftx_proto_t proto;
+    int n;      // samples in work
+    int done;   // of those, in the waterfall
+    float gain; // 0 until set
+    int64_t wf_us;
+};
+
+static void monitor_setup(monitor_t *mon, int p, int rate)
+{
+    monitor_config_t cfg = {
+        .f_min = FTX_F_MIN_HZ,
+        .f_max = FTX_F_MAX_HZ,
+        .sample_rate = rate,
+        .time_osr = TIME_OSR,
+        .freq_osr = FREQ_OSR,
+        .protocol = p == FTX_FT8 ? FTX_PROTOCOL_FT8 : FTX_PROTOCOL_FT4,
+    };
+    monitor_init(mon, &cfg);
+}
+
+ftx_stream_t *ftx_stream_create(int sample_rate)
+{
+    ftx_stream_t *s = calloc(1, sizeof(*s));
+    if (!s) {
+        return NULL;
+    }
+    s->rate = sample_rate;
+    monitor_setup(&s->mon[0], 0, sample_rate);
+    monitor_setup(&s->mon[1], 1, sample_rate);
+    s->max_samples = (int)(FT8_SLOT_TIME * sample_rate);
+    s->work = malloc(sizeof(float) * (size_t)s->max_samples);
+    if (!s->work || !s->mon[0].wf.mag || !s->mon[1].wf.mag) {
+        ftx_stream_free(s);
+        return NULL;
+    }
+    ftx_stream_begin(s, FTX_FT8);
+    return s;
+}
+
+void ftx_stream_free(ftx_stream_t *s)
+{
+    if (!s) {
+        return;
+    }
+    monitor_free(&s->mon[0]);
+    monitor_free(&s->mon[1]);
+    free(s->work);
+    free(s);
+}
+
+void ftx_stream_begin(ftx_stream_t *s, ftx_proto_t proto)
+{
+    s->proto = proto;
+    monitor_reset(&s->mon[proto]);
+    s->n = s->done = 0;
+    s->gain = 0.0f;
+    s->wf_us = 0;
+}
+
+// One gain for the whole slot, from the RMS of its first FTX_GAIN_S (or of
+// all of it, if shorter): exactly those samples however the audio was fed.
+static void stream_set_gain(ftx_stream_t *s)
+{
+    const int gain_n = (int)(FTX_GAIN_S * s->rate);
+    const int m = s->n < gain_n ? s->n : gain_n;
+    double sq = 0.0;
+    for (int i = 0; i < m; i++) {
+        sq += (double)s->work[i] * s->work[i];
+    }
+    float rms = m > 0 ? (float)sqrt(sq / m) : 0.0f;
+    float max_gain = powf(10.0f, MAX_GAIN_DB / 20.0f);
+    s->gain = rms > TARGET_RMS / max_gain ? TARGET_RMS / rms : max_gain;
+    for (int i = 0; i < s->n; i++) {
+        s->work[i] *= s->gain;
+    }
+}
+
+static void stream_run(ftx_stream_t *s)
+{
+    monitor_t *mon = &s->mon[s->proto];
+    const int bs = mon->block_size;
+    if (s->done + bs > s->n) {
+        return;
+    }
+    int64_t t0 = now_us();
+    for (; s->done + bs <= s->n; s->done += bs) {
+        monitor_process(mon, s->work + s->done);
+    }
+    s->wf_us += now_us() - t0;
+}
+
+void ftx_stream_feed(ftx_stream_t *s, const float *x, int n)
+{
+    if (n > s->max_samples - s->n) {
+        n = s->max_samples - s->n;
+    }
+    if (n <= 0) {
+        return;
+    }
+    float *w = s->work + s->n;
+    if (s->gain > 0.0f) {
+        for (int i = 0; i < n; i++) {
+            w[i] = x[i] * s->gain;
+        }
+    } else {
+        memcpy(w, x, sizeof(float) * (size_t)n);
+    }
+    s->n += n;
+    if (s->gain == 0.0f && s->n >= (int)(FTX_GAIN_S * s->rate)) {
+        stream_set_gain(s);
+    }
+    if (s->gain > 0.0f) {
+        stream_run(s);
+    }
 }
 
 // ---- SNR ----------------------------------------------------------------------
@@ -366,25 +482,28 @@ static bool unchanged_failure(const ftx_candidate_t *c, const ftx_candidate_t *f
 int ftx_rx_decode(ftx_rx_t *rx, ftx_proto_t proto, const float *audio, int n, ftx_decode_t *out, int max_out,
                   ftx_stats_t *stats)
 {
-    monitor_t *mon = &rx->mon[proto];
-    monitor_reset(mon);
-
-    // One gain for the whole slot, from its RMS.
-    double sq = 0.0;
-    for (int i = 0; i < n; i++) {
-        sq += (double)audio[i] * audio[i];
+    if (!rx->own && !(rx->own = ftx_stream_create(rx->rate))) {
+        return 0;
     }
-    float rms = n > 0 ? (float)sqrt(sq / n) : 0.0f;
-    float max_gain = powf(10.0f, MAX_GAIN_DB / 20.0f);
-    float gain = rms > TARGET_RMS / max_gain ? TARGET_RMS / rms : max_gain;
+    ftx_stream_begin(rx->own, proto);
+    ftx_stream_feed(rx->own, audio, n);
+    return ftx_rx_decode_stream(rx, rx->own, out, max_out, stats, NULL, NULL);
+}
 
-    if (n > rx->max_samples) {
-        n = rx->max_samples;
+int ftx_rx_decode_stream(ftx_rx_t *rx, ftx_stream_t *s, ftx_decode_t *out, int max_out, ftx_stats_t *stats,
+                         ftx_pass_cb_t cb, void *ctx)
+{
+    // A slot shorter than FTX_GAIN_S, or the last partial block's worth.
+    if (s->gain == 0.0f) {
+        stream_set_gain(s);
     }
-    for (int i = 0; i < n; i++) {
-        rx->work[i] = audio[i] * gain;
-    }
-
+    stream_run(s);
+    const ftx_proto_t proto = s->proto;
+    float *work = s->work;
+    const int n = s->n < rx->max_samples ? s->n : rx->max_samples;
+    // Pass 1 reads the stream's waterfall; later passes rebuild this one
+    // from the audio with signals subtracted. Same layout.
+    monitor_t *mon = &s->mon[proto];
     const ftx_waterfall_t *wf = &mon->wf;
     ftx_candidate_t *cands = rx->cands;
     ftx_message_t *seen = rx->seen;
@@ -406,9 +525,13 @@ int ftx_rx_decode(ftx_rx_t *rx, ftx_proto_t proto, const float *audio, int n, ft
     bool out_of_time = false;
     for (pass = 0; pass < rx->passes; pass++) {
         int64_t t0 = now_us();
-        monitor_reset(mon);
-        for (int pos = 0; pos + bs <= n; pos += bs) {
-            monitor_process(mon, rx->work + pos);
+        if (pass > 0) {
+            mon = &rx->mon[proto];
+            wf = &mon->wf;
+            monitor_reset(mon);
+            for (int pos = 0; pos + bs <= n; pos += bs) {
+                monitor_process(mon, work + pos);
+            }
         }
         int64_t t1 = now_us();
         int n_cand = ftx_find_candidates(wf, MAX_CANDIDATES, cands, MIN_SCORE);
@@ -417,7 +540,7 @@ int ftx_rx_decode(ftx_rx_t *rx, ftx_proto_t proto, const float *audio, int n, ft
         noise_baseline(wf, mon->symbol_period, rx->col_noise, rx->col_lvl, rx->column);
         int64_t t3 = now_us();
 
-        const int first_new = n_seen;
+        const int first_new = n_seen, first_out = n_out;
         ftx_candidate_t *failed_prev = rx->failed[pass & 1], *failed_now = rx->failed[(pass + 1) & 1];
         int n_failed_now = 0;
         for (int c = 0; c < n_cand && n_seen < FTX_MAX_DECODES; c++) {
@@ -468,6 +591,9 @@ int ftx_rx_decode(ftx_rx_t *rx, ftx_proto_t proto, const float *audio, int n, ft
         }
         int64_t t4 = now_us();
         t_wf += t1 - t0, t_search += t2 - t1, t_noise += t3 - t2, t_decode += t4 - t3;
+        if (cb) {
+            cb(ctx, pass + 1, out, first_out, n_out);
+        }
         // Another pass: only if this one found something, and if one more
         // like it (with its subtractions, about as long again) fits.
         const bool another_fits = !rx->budget_us || (t4 - t_begin) + (t4 - t0) <= rx->budget_us;
@@ -493,7 +619,7 @@ int ftx_rx_decode(ftx_rx_t *rx, ftx_proto_t proto, const float *audio, int n, ft
             }
             float f0 = (mon->min_bin + cand->freq_offset + (float)cand->freq_sub / wf->freq_osr) / mon->symbol_period;
             float t0s = (cand->time_offset + (float)cand->time_sub / wf->time_osr - 1.0f) * mon->symbol_period;
-            ftx_subtract(rx->sub, proto, rx->work, n, tones, nn, &f0, &t0s);
+            ftx_subtract(rx->sub, proto, work, n, tones, nn, &f0, &t0s);
             if (rx->yield && (k - first_new) % 10 == 9) {
                 rx->yield();
             }
@@ -517,7 +643,8 @@ int ftx_rx_decode(ftx_rx_t *rx, ftx_proto_t proto, const float *audio, int n, ft
         stats->passes = pass;
         stats->skipped = skipped;
         stats->out_of_time = out_of_time;
-        stats->gain_db = 20.0f * log10f(gain);
+        stats->gain_db = 20.0f * log10f(s->gain);
+        stats->stream_ms = (int)(s->wf_us / 1000);
         stats->waterfall_ms = (int)(t_wf / 1000);
         stats->search_ms = (int)(t_search / 1000);
         stats->noise_ms = (int)(t_noise / 1000);

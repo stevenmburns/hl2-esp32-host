@@ -37,6 +37,7 @@ static double iqd[2 * IQ_RATE * SLOT_MAX_S];
 static int32_t iq[2 * IQ_RATE * SLOT_MAX_S];
 static float audio[AUDIO_RATE * SLOT_MAX_S];
 static ftx_decode_t dec[FTX_MAX_DECODES];
+static int n_audio; // samples in audio[] from the last run_iq
 
 // Build a slot of I/Q (noise + messages, scaled by level), run it through
 // the digital passband and decode. Returns the decode count.
@@ -62,8 +63,8 @@ static int run_iq(ftx_rx_t *rx, ftx_proto_t proto, const synth_msg_t *msgs, int 
     }
     static ssb_rx_t s;
     ssb_rx_init(&s, SSB_USB, 100.0f, 3100.0f);
-    int na = ssb_rx_process(&s, iq, n, audio, (int)(sizeof(audio) / sizeof(audio[0])));
-    return ftx_rx_decode(rx, proto, audio, na, dec, FTX_MAX_DECODES, st);
+    n_audio = ssb_rx_process(&s, iq, n, audio, (int)(sizeof(audio) / sizeof(audio[0])));
+    return ftx_rx_decode(rx, proto, audio, n_audio, dec, FTX_MAX_DECODES, st);
 }
 
 static const ftx_decode_t *find(int n, const char *text)
@@ -485,6 +486,78 @@ static void test_overlap(ftx_rx_t *rx)
     check_decodes("overlap", n, pair, 2, 1.5);
 }
 
+// The board feeds a slot as it arrives, a few samples at a time, and shows
+// each pass's decodes as the pass ends. Fed in odd-sized chunks (crossing
+// the level-setting second and the waterfall blocks at arbitrary points),
+// the decodes are exactly those of the slot fed at once; the per-pass
+// reports add up to them, strong signal first, the one under it second.
+typedef struct {
+    int calls, last_pass, total_new, new_by_pass[8];
+    bool order_ok;
+    char first_text[FTX_TEXT_LEN];
+} pass_log_t;
+
+static void on_pass(void *ctx, int pass, const ftx_decode_t *out, int first_new, int n_out)
+{
+    pass_log_t *log = ctx;
+    log->calls++;
+    log->order_ok = log->order_ok && pass == log->last_pass + 1 && first_new == log->total_new && n_out >= first_new;
+    log->last_pass = pass;
+    log->total_new = n_out;
+    if (pass < 8) {
+        log->new_by_pass[pass] = n_out - first_new;
+    }
+    if (pass == 1 && n_out > 0) {
+        strcpy(log->first_text, out[0].text);
+    }
+}
+
+static void test_stream_chunks(ftx_rx_t *rx)
+{
+    static const synth_msg_t pair[] = {
+        {FTX_FT8, "CQ K1ABC FN42", 1000.0, 0.0, 6.0},
+        {FTX_FT8, "W9XYZ G4ABC IO91", 1012.5, 0.24, -10.0},
+    };
+    ftx_stats_t whole_st;
+    int n_whole = run_iq(rx, FTX_FT8, pair, 2, 1.0, 7, &whole_st);
+    static ftx_decode_t ref[FTX_MAX_DECODES];
+    memcpy(ref, dec, sizeof(ref[0]) * (size_t)n_whole);
+
+    ftx_stream_t *s = ftx_stream_create(AUDIO_RATE);
+    CHECK(s != NULL, "stream create");
+    if (!s) {
+        return;
+    }
+    ftx_stream_begin(s, FTX_FT8);
+    for (int pos = 0, k = 0; pos < n_audio; k++) {
+        int m = 13 + (k * 37) % 120;
+        m = m < n_audio - pos ? m : n_audio - pos;
+        ftx_stream_feed(s, audio + pos, m);
+        pos += m;
+    }
+    pass_log_t log = {.order_ok = true};
+    ftx_stats_t st;
+    int n = ftx_rx_decode_stream(rx, s, dec, FTX_MAX_DECODES, &st, on_pass, &log);
+    ftx_stream_free(s);
+
+    CHECK(n == n_whole && n == 2, "chunked: %d decodes, whole %d", n, n_whole);
+    for (int i = 0; i < n && i < n_whole; i++) {
+        CHECK(strcmp(dec[i].text, ref[i].text) == 0 && dec[i].freq_hz == ref[i].freq_hz &&
+                  dec[i].dt_s == ref[i].dt_s && dec[i].snr_db == ref[i].snr_db,
+              "chunked decode %d differs: \"%s\" %.2f Hz %.3f s %.2f dB, whole \"%s\" %.2f Hz %.3f s %.2f dB", i,
+              dec[i].text, dec[i].freq_hz, dec[i].dt_s, dec[i].snr_db, ref[i].text, ref[i].freq_hz, ref[i].dt_s,
+              ref[i].snr_db);
+    }
+    CHECK(st.gain_db == whole_st.gain_db && st.candidates == whole_st.candidates, "chunked: gain %.2f/%.2f dB, "
+          "candidates %d/%d", st.gain_db, whole_st.gain_db, st.candidates, whole_st.candidates);
+    CHECK(log.order_ok && log.calls == st.passes && log.total_new == n, "pass reports: %d calls for %d passes, "
+          "%d decodes reported of %d", log.calls, st.passes, log.total_new, n);
+    CHECK(log.new_by_pass[1] == 1 && strcmp(log.first_text, pair[0].text) == 0 && log.new_by_pass[2] == 1,
+          "pass 1 gave %d (\"%s\"), pass 2 gave %d", log.new_by_pass[1], log.first_text, log.new_by_pass[2]);
+    printf("  chunked feed: %d decodes, as whole; by pass %d, %d, %d\n", n, log.new_by_pass[1], log.new_by_pass[2],
+           log.new_by_pass[3]);
+}
+
 int main(void)
 {
     test_subtract();
@@ -502,6 +575,7 @@ int main(void)
     test_levels(rx);
     test_ft4(rx);
     test_overlap(rx);
+    test_stream_chunks(rx);
     test_noise_only(rx);
     ftx_rx_free(rx);
     if (failures) {

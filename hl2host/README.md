@@ -64,18 +64,20 @@ A long press on the knob (0.6 s) steps SSB -> FT8 -> FT4 -> SSB.
 * **SSB**: the knob tunes by the step; LSB below 10 MHz, USB above.
 * **FT8 / FT4**: the knob hops between the bands' standard dial frequencies
   (14.074 MHz and so on); the receiver switches to USB with a 100-3100 Hz
-  passband. At the end of each slot the display shows the slot time, the
-  number of decodes and the two strongest; every decode is logged on the
-  serial console in WSJT-X's format.
+  passband. About a second after each slot ends the display shows the slot
+  time, the number of decodes and the two strongest; later decode passes
+  add to it over the next ~10 s. Every decode is logged on the serial
+  console in WSJT-X's format.
 
 Decoding needs the clock within about a second of UTC: the board sets it by
 SNTP (`pool.ntp.org`; change it in `idf.py menuconfig` -> HL2 host
 hardware -> FT8/FT4, which also sets the mode at power-up).
 
-How it works: the radio task records each slot's audio (8 kHz, before the
-AGC) into PSRAM, lined up on the UTC slot boundaries (`main/ftx_slot.c`).
-14 s into an FT8 slot (6.5 s for FT4) the buffer goes to a decode task on
-core 0, which runs [ft8_lib](https://github.com/kgoba/ft8_lib) (MIT,
+How it works: the radio task passes the audio (8 kHz, before the AGC) to a
+capture task on core 1, which records each slot into PSRAM, lined up on the
+UTC slot boundaries (`main/ftx_slot.c`), and builds the first pass's
+waterfall as the audio arrives. 14 s into an FT8 slot (6.5 s for FT4) the
+slot goes to a decode task on core 0, which runs [ft8_lib](https://github.com/kgoba/ft8_lib) (MIT,
 vendored in `components/ft8_lib`) through `main/ftx_rx.c`: level
 correction, a callsign hash table, DT and an SNR estimate in WSJT-X's 2500 Hz
 convention. `main/ftx_ldpc.c` replaces ft8_lib's LDPC decoder with a faster
@@ -89,7 +91,10 @@ covering. On a busy band most signals overlap a neighbour; without
 subtraction those are mostly lost. A pass skips candidates that failed
 before where nothing was subtracted since. A time budget (12.5 s of an FT8
 slot's 15, 6 s of FT4's 7.5) stops early rather than miss the next slot:
-a busy FT8 slot takes 10-12.5 s on the board, FT4 2.5-5 s.
+a busy FT8 slot takes 10-12.5 s on the board, FT4 2.5-5 s. Each pass's
+decodes are shown as it ends: on a busy band the first pass (about two
+thirds of the decodes) is out 15.6-16.1 s into an FT8 slot, 7.7-8.5 s into
+FT4's, i.e. under a second after the slot ends.
 
 How well, against WSJT-X's own decodes (`jt9` at its deepest setting):
 
@@ -102,7 +107,8 @@ How well, against WSJT-X's own decodes (`jt9` at its deepest setting):
 
 False decodes stay under 1% of the total. The board matches the laptop on
 the same audio played through the fake HL2 (15 m FT8: 70.9% vs 71.0% on
-the same 15 slots). The HL2 recordings are cwskim's (192 ksps), cut into
+the same 15 slots; 69.8% vs 71.1% on 11 slots with the waterfall built
+during capture; FT4 88.4% on 16 slots). The HL2 recordings are cwskim's (192 ksps), cut into
 slots and decoded by `jt9` with its `ft8` module. In white noise every
 message decodes down to -17 dB SNR, half at about -18.7 dB; WSJT-X's limit
 is about -21 dB. Still to try: ordered-statistics decoding, a priori

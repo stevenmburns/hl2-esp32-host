@@ -1,9 +1,11 @@
 // FT8/FT4 decoding of one recorded slot, on top of ft8_lib. Pure C.
 //
-// The caller records a slot's audio (starting at the slot boundary) and
-// hands the whole buffer over; ftx_rx scales it to a fixed level, builds
-// ft8_lib's waterfall, decodes every candidate and estimates each signal's
-// SNR the way WSJT-X reports it (in a 2500 Hz bandwidth).
+// A slot's audio (starting at the slot boundary) goes into an ftx_stream,
+// as it arrives or all at once: the stream scales it to a fixed level and
+// builds ft8_lib's waterfall block by block, so on the board the first
+// pass's waterfall is done when the capture ends. ftx_rx then decodes every
+// candidate and estimates each signal's SNR the way WSJT-X reports it (in a
+// 2500 Hz bandwidth).
 #pragma once
 
 #include <stdbool.h>
@@ -33,9 +35,28 @@ typedef struct {
                     // something works on the audio with those subtracted)
     bool out_of_time; // stopped by the time budget
     float gain_db;  // level correction applied to the slot
-    // Time spent, ms: waterfall, sync search, noise baseline, LDPC + SNR.
-    int waterfall_ms, search_ms, noise_ms, decode_ms;
+    // Time spent, ms: the first pass's waterfall (built as the audio was
+    // fed), the later passes' waterfalls, sync search, noise baseline,
+    // LDPC + SNR + subtraction.
+    int stream_ms, waterfall_ms, search_ms, noise_ms, decode_ms;
 } ftx_stats_t;
+
+// One slot's audio and its waterfall.
+typedef struct ftx_stream ftx_stream_t;
+
+// Waterfalls for both protocols and a slot of audio, with malloc.
+ftx_stream_t *ftx_stream_create(int sample_rate);
+void ftx_stream_free(ftx_stream_t *s);
+// Start a slot. Its level is set from its first second (FTX_GAIN_S), so
+// the waterfall waits for that much audio, then keeps up with the feed.
+#define FTX_GAIN_S 1.0f
+void ftx_stream_begin(ftx_stream_t *s, ftx_proto_t proto);
+// Append audio (beyond a slot's worth it is ignored).
+void ftx_stream_feed(ftx_stream_t *s, const float *x, int n);
+
+// Called after each decode pass with every decode so far: out[0, n_out),
+// of which [first_new, n_out) are this pass's. pass counts from 1.
+typedef void (*ftx_pass_cb_t)(void *ctx, int pass, const ftx_decode_t *out, int first_new, int n_out);
 
 typedef struct ftx_rx ftx_rx_t;
 
@@ -66,3 +87,9 @@ void ftx_rx_set_budget_ms(ftx_rx_t *rx, int ms);
 // resolve hashed callsigns, carries over from slot to slot.
 int ftx_rx_decode(ftx_rx_t *rx, ftx_proto_t proto, const float *audio, int n, ftx_decode_t *out, int max_out,
                   ftx_stats_t *stats);
+
+// The same for a slot fed to s, which the decode uses up (later passes
+// subtract signals from its audio). cb, if not NULL, sees each pass's
+// decodes as soon as the pass ends.
+int ftx_rx_decode_stream(ftx_rx_t *rx, ftx_stream_t *s, ftx_decode_t *out, int max_out, ftx_stats_t *stats,
+                         ftx_pass_cb_t cb, void *ctx);

@@ -1,5 +1,7 @@
-// FT8/FT4 receive: slot capture on the radio task, decoding on its own task
-// on core 0 at low priority (it uses a burst of CPU after each slot).
+// FT8/FT4 receive. The radio task hands audio to a capture task on core 1,
+// which cuts it into slots and builds each slot's first waterfall as the
+// audio arrives; a decode task on core 0, at low priority, decodes the slot
+// when its capture ends, showing each pass's decodes as the pass ends.
 #pragma once
 
 #include "esp_err.h"
