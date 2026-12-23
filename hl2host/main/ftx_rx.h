@@ -77,6 +77,10 @@ void ftx_rx_set_yield(ftx_rx_t *rx, void (*yield)(void));
 #define FTX_DEFAULT_PASSES 3
 void ftx_rx_set_passes(ftx_rx_t *rx, int passes);
 
+// Fine demodulation (ftx_demod.h) of candidates: 0 off (the default), 1
+// when the waterfall decode fails, 2 instead of it.
+void ftx_rx_set_demod(ftx_rx_t *rx, int mode);
+
 // Time budget per slot (0, the default: none). A further pass starts only
 // if one more as long as the last still fits, and a pass stops when the
 // budget is spent, keeping what it decoded.

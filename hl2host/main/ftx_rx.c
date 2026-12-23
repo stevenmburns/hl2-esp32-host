@@ -17,6 +17,7 @@ static int64_t now_us(void) { return (int64_t)clock() * 1000000 / CLOCKS_PER_SEC
 #include <ft8/encode.h>
 #include <ft8/message.h>
 
+#include "ftx_demod.h"
 #include "ftx_subtract.h"
 
 // Decoder settings, as in ft8_lib's reference decoder.
@@ -59,6 +60,8 @@ struct ftx_rx {
     int max_samples;
     ftx_stream_t *own; // for ftx_rx_decode, made on first use
     ftx_sub_t *sub;
+    ftx_demod_t *demod; // NULL: off
+    int demod_mode;
     int passes;
     int64_t budget_us; // 0: none
     // Per slot, in the struct rather than static (PSRAM on the board).
@@ -67,6 +70,7 @@ struct ftx_rx {
     float subtracted_hz[FTX_MAX_DECODES];   // the previous pass's subtractions
     ftx_message_t seen[FTX_MAX_DECODES];
     ftx_candidate_t seen_cand[FTX_MAX_DECODES];
+    float seen_f0[FTX_MAX_DECODES], seen_t0[FTX_MAX_DECODES]; // as decoded: for subtraction
     void (*yield)(void);
     hash_entry_t calls[HASH_SIZE];
 };
@@ -165,6 +169,14 @@ ftx_rx_t *ftx_rx_create(int sample_rate)
 
 void ftx_rx_set_yield(ftx_rx_t *rx, void (*yield)(void)) { rx->yield = yield; }
 
+void ftx_rx_set_demod(ftx_rx_t *rx, int mode)
+{
+    if (mode && !rx->demod) {
+        rx->demod = ftx_demod_create(rx->rate, FT8_SLOT_TIME);
+    }
+    rx->demod_mode = rx->demod ? mode : 0;
+}
+
 void ftx_rx_set_passes(ftx_rx_t *rx, int passes) { rx->passes = passes < 1 ? 1 : passes; }
 
 void ftx_rx_set_budget_ms(ftx_rx_t *rx, int ms) { rx->budget_us = ms > 0 ? (int64_t)ms * 1000 : 0; }
@@ -177,6 +189,7 @@ void ftx_rx_free(ftx_rx_t *rx)
     monitor_free(&rx->mon[0]);
     monitor_free(&rx->mon[1]);
     ftx_stream_free(rx->own);
+    ftx_demod_free(rx->demod);
     ftx_sub_free(rx->sub);
     free(rx->col_noise);
     free(rx->col_lvl);
@@ -533,6 +546,9 @@ int ftx_rx_decode_stream(ftx_rx_t *rx, ftx_stream_t *s, ftx_decode_t *out, int m
                 monitor_process(mon, work + pos);
             }
         }
+        if (rx->demod_mode) {
+            ftx_demod_load(rx->demod, work, n);
+        }
         int64_t t1 = now_us();
         int n_cand = ftx_find_candidates(wf, MAX_CANDIDATES, cands, MIN_SCORE);
         total_cand += n_cand;
@@ -559,8 +575,14 @@ int ftx_rx_decode_stream(ftx_rx_t *rx, ftx_stream_t *s, ftx_decode_t *out, int m
                 continue;
             }
             ftx_message_t msg;
-            ftx_decode_status_t st;
-            if (!ftx_decode_candidate(wf, cand, LDPC_ITERATIONS, &msg, &st)) {
+            ftx_decode_status_t st = {0};
+            float f0 = cand_hz(cand, mon);
+            float t0s = (cand->time_offset + (float)cand->time_sub / wf->time_osr - 1.0f) * mon->symbol_period;
+            bool ok = rx->demod_mode != 2 && ftx_decode_candidate(wf, cand, LDPC_ITERATIONS, &msg, &st);
+            if (!ok && rx->demod_mode) {
+                ok = ftx_demod_decode(rx->demod, proto, f0, t0s, LDPC_ITERATIONS, &msg, &f0, &t0s, &st.ldpc_errors);
+            }
+            if (!ok) {
                 failed_now[n_failed_now++] = *cand;
                 continue;
             }
@@ -572,6 +594,8 @@ int ftx_rx_decode_stream(ftx_rx_t *rx, ftx_stream_t *s, ftx_decode_t *out, int m
                 continue;
             }
             seen_cand[n_seen] = *cand;
+            rx->seen_f0[n_seen] = f0;
+            rx->seen_t0[n_seen] = t0s;
             seen[n_seen++] = msg;
             if (n_out >= max_out) {
                 continue;
@@ -581,10 +605,10 @@ int ftx_rx_decode_stream(ftx_rx_t *rx, ftx_stream_t *s, ftx_decode_t *out, int m
             if (ftx_message_decode(&msg, &s_hash_if, d->text, &offsets) != FTX_MESSAGE_RC_OK) {
                 strcpy(d->text, "(undecodable)");
             }
-            d->freq_hz = (mon->min_bin + cand->freq_offset + (float)cand->freq_sub / wf->freq_osr) / mon->symbol_period;
+            d->freq_hz = f0;
             // A waterfall row's analysis frame ends one symbol after the row's
             // nominal time, so the best-matching row is one symbol late.
-            d->dt_s = (cand->time_offset + (float)cand->time_sub / wf->time_osr - 1.0f) * mon->symbol_period - 0.5f;
+            d->dt_s = t0s - 0.5f;
             d->score = cand->score;
             d->ldpc_errors = st.ldpc_errors;
             d->snr_db = estimate_snr(wf, cand, &msg, rx->col_noise, bin_bw);
@@ -617,8 +641,7 @@ int ftx_rx_decode_stream(ftx_rx_t *rx, ftx_stream_t *s, ftx_decode_t *out, int m
                 ft8_encode(seen[k].payload, tones);
                 nn = FT8_NN;
             }
-            float f0 = (mon->min_bin + cand->freq_offset + (float)cand->freq_sub / wf->freq_osr) / mon->symbol_period;
-            float t0s = (cand->time_offset + (float)cand->time_sub / wf->time_osr - 1.0f) * mon->symbol_period;
+            float f0 = rx->seen_f0[k], t0s = rx->seen_t0[k];
             ftx_subtract(rx->sub, proto, work, n, tones, nn, &f0, &t0s);
             if (rx->yield && (k - first_new) % 10 == 9) {
                 rx->yield();

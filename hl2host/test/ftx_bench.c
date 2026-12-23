@@ -199,6 +199,9 @@ static int recordings(const char *dir, double min_recall, const char *iq_path)
         return 2;
     }
     ftx_rx_t *rx = ftx_rx_create(native ? 12000 : RATE);
+    if (getenv("FTX_BENCH_DEMOD")) {
+        ftx_rx_set_demod(rx, atoi(getenv("FTX_BENCH_DEMOD")));
+    }
     if (getenv("FTX_BENCH_PASSES")) {
         ftx_rx_set_passes(rx, atoi(getenv("FTX_BENCH_PASSES")));
     }
