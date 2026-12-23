@@ -22,8 +22,8 @@ jobs:
           cd "$RUNNER_TEMP/ft8_lib"
           git fetch -q --depth 1 https://github.com/kgoba/ft8_lib 9fec6ca39886edbf96f4f5e71edc76da5074e871
           git checkout -q FETCH_HEAD
-      - name: FT8 decoder benchmark against WSJT-X (at least 70% recall)
-        run: make -C hl2host/test bench FT8_WAV_DIR="$RUNNER_TEMP/ft8_lib/test/wav" MIN_RECALL=70
+      - name: FT8 decoder benchmark against WSJT-X (at least 78% recall)
+        run: make -C hl2host/test bench FT8_WAV_DIR="$RUNNER_TEMP/ft8_lib/test/wav" MIN_RECALL=78
 
   firmware:
     name: Firmware build (ESP-IDF v6.1.1)

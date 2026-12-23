@@ -79,15 +79,34 @@ core 0, which runs [ft8_lib](https://github.com/kgoba/ft8_lib) (MIT,
 vendored in `components/ft8_lib`) through `main/ftx_rx.c`: level
 correction, a callsign hash table, DT and an SNR estimate in WSJT-X's 2500 Hz
 convention. `main/ftx_ldpc.c` replaces ft8_lib's LDPC decoder with a faster
-one (same results). A slot takes about 3 s to decode on the board.
+one (same results).
 
-How well: on ft8_lib's 22 recordings annotated with WSJT-X's decodes, it
-finds 73% of WSJT-X's messages (with about 1% extra), both on the laptop and
-on the board fed through the fake HL2. In white noise it decodes every
-message down to -17 dB SNR and half of them at about -18.7 dB; WSJT-X's
-limit is about -21 dB. Closing that gap (ordered-statistics decoding,
-signal subtraction and a second pass, a priori information) is future work;
-the benchmark below measures it.
+Decoding runs in up to three passes. After each pass the messages it
+decoded are resynthesised and subtracted from the audio
+(`main/ftx_subtract.c`: frequency and start time refined, amplitude and
+phase followed through fading), and the next pass decodes what they were
+covering. On a busy band most signals overlap a neighbour; without
+subtraction those are mostly lost. A pass skips candidates that failed
+before where nothing was subtracted since. A time budget (12.5 s of an FT8
+slot's 15, 6 s of FT4's 7.5) stops early rather than miss the next slot:
+a busy FT8 slot takes 10-12.5 s on the board, FT4 2.5-5 s.
+
+How well, against WSJT-X's own decodes (`jt9` at its deepest setting):
+
+| Recordings | slots | 1 pass | 3 passes |
+|---|---|---|---|
+| ft8_lib's samples, FT8 | 22 | 71% | 82% |
+| HL2, 15 m FT8 (busy: ~41 signals a slot) | 59 | 52% | 75% |
+| HL2, 20 m FT8 (three recordings, 30-54 a slot) | 110 | 40-50% | 63-71% |
+| HL2, 20 m FT4 (two recordings) | 105 | 66-74% | 75-81% |
+
+False decodes stay under 1% of the total. The board matches the laptop on
+the same audio played through the fake HL2 (15 m FT8: 70.9% vs 71.0% on
+the same 15 slots). The HL2 recordings are cwskim's (192 ksps), cut into
+slots and decoded by `jt9` with its `ft8` module. In white noise every
+message decodes down to -17 dB SNR, half at about -18.7 dB; WSJT-X's limit
+is about -21 dB. Still to try: ordered-statistics decoding, a priori
+information.
 
 ## Testing without the radio
 
@@ -122,9 +141,13 @@ make -C test
 ```
 
 FT8 decoder benchmark against WSJT-X, on ft8_lib's recordings (CI runs it
-too, and fails below 70% recall):
+too, and fails below 78% recall):
 
 ```
 git clone https://github.com/kgoba/ft8_lib /tmp/ft8_lib
-make -C test bench FT8_WAV_DIR=/tmp/ft8_lib/test/wav MIN_RECALL=70
+make -C test bench FT8_WAV_DIR=/tmp/ft8_lib/test/wav MIN_RECALL=78
 ```
+
+`test/ftx_bench recordings DIR` takes any directory of 12 kHz slot WAVs
+with WSJT-X's decodes in a `.txt` beside each. `FTX_BENCH_FT4=1` for FT4
+slots, `FTX_BENCH_PASSES=N` to compare pass counts.

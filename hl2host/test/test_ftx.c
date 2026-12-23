@@ -7,6 +7,7 @@
 
 #include "ftx_rx.h"
 #include "ftx_slot.h"
+#include "ftx_subtract.h"
 #include "ftx_synth.h"
 #include "ssb_rx.h"
 
@@ -414,8 +415,79 @@ static void test_ldpc_matches_reference(void)
     CHECK(wrong == 0, "%d decodes to the wrong codeword", wrong);
 }
 
+// ---- Subtraction ------------------------------------------------------------
+
+// A clean signal, started from the decoder's coarse frequency and time: the
+// refinement finds the true ones, and subtraction leaves little behind,
+// also when the signal fades.
+static void subtract_one(ftx_proto_t proto, double fade_hz)
+{
+    const int rate = AUDIO_RATE;
+    const int n = (int)(CAPTURE_FT8_S * rate);
+    synth_msg_t m = {proto, "K1ABC W9XYZ EN37", 1003.3, 0.217, 0.0};
+    memset(audio, 0, sizeof(float) * (size_t)n);
+    synth_add_audio(audio, n, rate, &m, 1e-4);
+    double e0 = 0.0;
+    for (int i = 0; i < n; i++) {
+        if (fade_hz > 0) {
+            audio[i] *= (float)(1.0 + 0.6 * sin(2.0 * M_PI * fade_hz * i / rate));
+        }
+        e0 += (double)audio[i] * audio[i];
+    }
+    uint8_t tones[FT4_NN];
+    int nn = synth_tones(proto, m.text, tones);
+    const double period = proto == FTX_FT4 ? FT4_SYMBOL_PERIOD : FT8_SYMBOL_PERIOD;
+    // Guesses as far off as the decoder's grid allows: 0.45 of half a tone
+    // spacing, and 0.45 of half a symbol.
+    float f0 = (float)(m.freq_hz + 0.45 * 0.5 / period);
+    float t0 = (float)(0.5 + m.dt_s - 0.45 * 0.5 * period);
+    ftx_sub_t *sub = ftx_sub_create(rate, n);
+    ftx_subtract(sub, proto, audio, n, tones, nn, &f0, &t0);
+    ftx_sub_free(sub);
+    double e1 = 0.0;
+    for (int i = 0; i < n; i++) {
+        e1 += (double)audio[i] * audio[i];
+    }
+    double left_db = 10.0 * log10(e1 / e0);
+    const char *what = proto == FTX_FT4 ? "FT4" : "FT8";
+    printf("  subtract %s%s: residual %.1f dB, f %+.2f Hz, t %+.1f ms\n", what, fade_hz > 0 ? " (fading)" : "",
+           left_db, f0 - m.freq_hz, 1e3 * (t0 - 0.5 - m.dt_s));
+    CHECK(fabs(f0 - m.freq_hz) <= 0.04 / period, "%s: refined frequency off by %.2f Hz", what, f0 - m.freq_hz);
+    CHECK(fabs(t0 - 0.5 - m.dt_s) <= 0.03 * period, "%s: refined start off by %.1f ms", what,
+          1e3 * (t0 - 0.5 - m.dt_s));
+    CHECK(left_db <= -20.0, "%s%s: %.1f dB of the signal left after subtraction", what,
+          fade_hz > 0 ? " (fading)" : "", left_db);
+}
+
+static void test_subtract(void)
+{
+    subtract_one(FTX_FT8, 0.0);
+    subtract_one(FTX_FT8, 0.2);
+    subtract_one(FTX_FT4, 0.0);
+}
+
+// A weak signal under a strong one, 12.5 Hz apart: only a second pass, on
+// the audio with the strong one subtracted, decodes it.
+static void test_overlap(ftx_rx_t *rx)
+{
+    static const synth_msg_t pair[] = {
+        {FTX_FT8, "CQ K1ABC FN42", 1000.0, 0.0, 6.0},
+        {FTX_FT8, "W9XYZ G4ABC IO91", 1012.5, 0.24, -10.0},
+    };
+    ftx_rx_set_passes(rx, 1);
+    int n1 = run_iq(rx, FTX_FT8, pair, 2, 1.0, 7, NULL);
+    bool weak1 = find(n1, pair[1].text) != NULL;
+    ftx_rx_set_passes(rx, FTX_DEFAULT_PASSES);
+    ftx_stats_t st;
+    int n = run_iq(rx, FTX_FT8, pair, 2, 1.0, 7, &st);
+    printf("  overlap: one pass %d decodes, %d passes %d decodes\n", n1, st.passes, n);
+    CHECK(!weak1, "test premise: the weak signal decoded without subtraction");
+    check_decodes("overlap", n, pair, 2, 1.5);
+}
+
 int main(void)
 {
+    test_subtract();
     test_ldpc_matches_reference();
     test_slot_alignment();
     test_slot_jitter_and_drift();
@@ -429,6 +501,7 @@ int main(void)
     test_ft8_band(rx);
     test_levels(rx);
     test_ft4(rx);
+    test_overlap(rx);
     test_noise_only(rx);
     ftx_rx_free(rx);
     if (failures) {

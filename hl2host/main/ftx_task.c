@@ -29,6 +29,8 @@ static const char *TAG = "ftx";
 // time to answer in the next slot (FT8 signals end 13.1 s in, FT4 5.5 s).
 #define CAPTURE_FT8_S 14.0
 #define CAPTURE_FT4_S 6.5
+#define BUDGET_FT8_MS 12500 // of a 15 s period
+#define BUDGET_FT4_MS 6000  // of 7.5 s
 // ft8_lib's FFT keeps two 2560-point arrays on the stack.
 #define TASK_STACK 32768
 
@@ -82,12 +84,14 @@ static int by_snr(const void *a, const void *b)
     return (d > 0) - (d < 0);
 }
 
+static ftx_decode_t *s_dec; // FTX_MAX_DECODES, in PSRAM
+
 static void decode_task(void *arg)
 {
     (void)arg;
-    static ftx_decode_t dec[FTX_MAX_DECODES];
     for (;;) {
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        ftx_decode_t *dec = s_dec; // allocated after the task starts, before any slot
         int64_t slot;
         int b = ftx_slot_take(&s_slot, &slot);
         if (b < 0) {
@@ -96,6 +100,9 @@ static void decode_task(void *arg)
         ftx_proto_t proto = s_handed_proto;
         int64_t t0 = esp_timer_get_time();
         ftx_stats_t st;
+        // The next slot is handed over one slot period after this one: the
+        // decode has to be done by then, with room to log and draw.
+        ftx_rx_set_budget_ms(s_rx, proto == FTX_FT4 ? BUDGET_FT4_MS : BUDGET_FT8_MS);
         int n = ftx_rx_decode(s_rx, proto, s_slot.buf[b], s_handed_n, dec, FTX_MAX_DECODES, &st);
         ftx_slot_release(&s_slot);
         int ms = (int)((esp_timer_get_time() - t0) / 1000);
@@ -107,9 +114,11 @@ static void decode_task(void *arg)
         gmtime_r(&start, &tm);
         const char *name = proto == FTX_FT4 ? "FT4" : "FT8";
         ESP_LOGI(TAG,
-                 "%s %02d%02d%02d: %d decodes from %d candidates, gain %+.0f dB, %d ms (waterfall %d, search %d, "
-                 "noise %d, decode %d)  dropped %lu",
-                 name, tm.tm_hour, tm.tm_min, tm.tm_sec, n, st.candidates, st.gain_db, ms, st.waterfall_ms,
+                 "%s %02d%02d%02d: %d decodes from %d candidates (%d skipped) in %d passes%s, gain %+.0f dB, %d ms "
+                 "(waterfall %d, search %d, noise %d, decode %d)  dropped %lu",
+                 name, tm.tm_hour, tm.tm_min, tm.tm_sec, n, st.candidates, st.skipped, st.passes,
+                 st.out_of_time ? " (out of time)" : "", st.gain_db, ms,
+                 st.waterfall_ms,
                  st.search_ms, st.noise_ms, st.decode_ms, (unsigned long)s_slot.dropped);
         qsort(dec, (size_t)n, sizeof(dec[0]), by_snr);
         for (int i = 0; i < n; i++) {
@@ -150,8 +159,9 @@ esp_err_t ftx_start(void)
     // which the WiFi driver needs. Send them to PSRAM for the duration.
     heap_caps_malloc_extmem_enable(0);
     s_rx = ftx_rx_create(RATE);
+    s_dec = malloc(sizeof(ftx_decode_t) * FTX_MAX_DECODES);
     heap_caps_malloc_extmem_enable(CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL);
-    if (!b0 || !b1 || !s_rx) {
+    if (!b0 || !b1 || !s_rx || !s_dec) {
         ESP_LOGE(TAG, "out of memory");
         return ESP_ERR_NO_MEM; // the task stays parked: nothing notifies it
     }

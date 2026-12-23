@@ -17,6 +17,8 @@ static int64_t now_us(void) { return (int64_t)clock() * 1000000 / CLOCKS_PER_SEC
 #include <ft8/encode.h>
 #include <ft8/message.h>
 
+#include "ftx_subtract.h"
+
 // Decoder settings, as in ft8_lib's reference decoder.
 #define MIN_SCORE 10
 #define MAX_CANDIDATES 140
@@ -51,10 +53,20 @@ typedef struct {
 struct ftx_rx {
     monitor_t mon[2]; // indexed by ftx_proto_t
     int rate;
-    float *block;     // one scaled block of audio
     float *col_noise; // noise power per waterfall column
     uint8_t *col_lvl; // mean level per waterfall column
     uint8_t *column;  // scratch: one waterfall column
+    float *work;      // the slot's audio, scaled; signals are subtracted from it
+    int max_samples;
+    ftx_sub_t *sub;
+    int passes;
+    int64_t budget_us; // 0: none
+    // Per slot, in the struct rather than static (PSRAM on the board).
+    ftx_candidate_t cands[MAX_CANDIDATES];
+    ftx_candidate_t failed[2][MAX_CANDIDATES]; // failures: previous pass, this pass
+    float subtracted_hz[FTX_MAX_DECODES];   // the previous pass's subtractions
+    ftx_message_t seen[FTX_MAX_DECODES];
+    ftx_candidate_t seen_cand[FTX_MAX_DECODES];
     void (*yield)(void);
     hash_entry_t calls[HASH_SIZE];
 };
@@ -138,7 +150,10 @@ ftx_rx_t *ftx_rx_create(int sample_rate)
         };
         monitor_init(&rx->mon[p], &cfg);
     }
-    rx->block = malloc(sizeof(float) * (size_t)rx->mon[FTX_FT8].block_size);
+    rx->max_samples = (int)(FT8_SLOT_TIME * sample_rate);
+    rx->work = malloc(sizeof(float) * (size_t)rx->max_samples);
+    rx->sub = ftx_sub_create(sample_rate, rx->max_samples);
+    rx->passes = FTX_DEFAULT_PASSES;
     int cols = 0, rows = 0;
     for (int p = 0; p < 2; p++) {
         const ftx_waterfall_t *wf = &rx->mon[p].wf;
@@ -148,7 +163,7 @@ ftx_rx_t *ftx_rx_create(int sample_rate)
     rx->col_noise = malloc(sizeof(float) * (size_t)cols);
     rx->col_lvl = malloc((size_t)cols);
     rx->column = malloc((size_t)(rows > cols ? rows : cols));
-    if (!rx->block || !rx->col_noise || !rx->col_lvl || !rx->column || !rx->mon[0].wf.mag || !rx->mon[1].wf.mag) {
+    if (!rx->work || !rx->sub || !rx->col_noise || !rx->col_lvl || !rx->column || !rx->mon[0].wf.mag || !rx->mon[1].wf.mag) {
         ftx_rx_free(rx);
         return NULL;
     }
@@ -157,6 +172,10 @@ ftx_rx_t *ftx_rx_create(int sample_rate)
 
 void ftx_rx_set_yield(ftx_rx_t *rx, void (*yield)(void)) { rx->yield = yield; }
 
+void ftx_rx_set_passes(ftx_rx_t *rx, int passes) { rx->passes = passes < 1 ? 1 : passes; }
+
+void ftx_rx_set_budget_ms(ftx_rx_t *rx, int ms) { rx->budget_us = ms > 0 ? (int64_t)ms * 1000 : 0; }
+
 void ftx_rx_free(ftx_rx_t *rx)
 {
     if (!rx) {
@@ -164,7 +183,8 @@ void ftx_rx_free(ftx_rx_t *rx)
     }
     monitor_free(&rx->mon[0]);
     monitor_free(&rx->mon[1]);
-    free(rx->block);
+    free(rx->work);
+    ftx_sub_free(rx->sub);
     free(rx->col_noise);
     free(rx->col_lvl);
     free(rx->column);
@@ -316,6 +336,33 @@ static float estimate_snr(const ftx_waterfall_t *wf, const ftx_candidate_t *cand
 
 // ---- Decode -------------------------------------------------------------------
 
+static float cand_hz(const ftx_candidate_t *c, const monitor_t *mon)
+{
+    return (mon->min_bin + c->freq_offset + (float)c->freq_sub / mon->wf.freq_osr) / mon->symbol_period;
+}
+
+// Did this candidate fail in the previous pass, with nothing subtracted near
+// it since?
+static bool unchanged_failure(const ftx_candidate_t *c, const ftx_candidate_t *failed, int n_failed,
+                              const float *subtracted_hz, int n_subtracted, float near_hz, const monitor_t *mon)
+{
+    bool tried = false;
+    for (int i = 0; i < n_failed && !tried; i++) {
+        tried = failed[i].time_offset == c->time_offset && failed[i].time_sub == c->time_sub &&
+                failed[i].freq_offset == c->freq_offset && failed[i].freq_sub == c->freq_sub;
+    }
+    if (!tried) {
+        return false;
+    }
+    const float f = cand_hz(c, mon);
+    for (int i = 0; i < n_subtracted; i++) {
+        if (fabsf(subtracted_hz[i] - f) < near_hz) {
+            return false;
+        }
+    }
+    return true;
+}
+
 int ftx_rx_decode(ftx_rx_t *rx, ftx_proto_t proto, const float *audio, int n, ftx_decode_t *out, int max_out,
                   ftx_stats_t *stats)
 {
@@ -331,75 +378,150 @@ int ftx_rx_decode(ftx_rx_t *rx, ftx_proto_t proto, const float *audio, int n, ft
     float max_gain = powf(10.0f, MAX_GAIN_DB / 20.0f);
     float gain = rms > TARGET_RMS / max_gain ? TARGET_RMS / rms : max_gain;
 
-    int64_t t0 = now_us();
-    const int bs = mon->block_size;
-    for (int pos = 0; pos + bs <= n; pos += bs) {
-        for (int i = 0; i < bs; i++) {
-            rx->block[i] = audio[pos + i] * gain;
-        }
-        monitor_process(mon, rx->block);
+    if (n > rx->max_samples) {
+        n = rx->max_samples;
+    }
+    for (int i = 0; i < n; i++) {
+        rx->work[i] = audio[i] * gain;
     }
 
     const ftx_waterfall_t *wf = &mon->wf;
-    static ftx_candidate_t cands[MAX_CANDIDATES];
-    int64_t t1 = now_us();
-    int n_cand = ftx_find_candidates(wf, MAX_CANDIDATES, cands, MIN_SCORE);
-    int64_t t2 = now_us();
-
-    s_active = rx;
-    noise_baseline(wf, mon->symbol_period, rx->col_noise, rx->col_lvl, rx->column);
-    int64_t t3 = now_us();
+    ftx_candidate_t *cands = rx->cands;
+    ftx_message_t *seen = rx->seen;
+    ftx_candidate_t *seen_cand = rx->seen_cand;
+    // A candidate that failed in the previous pass, at a frequency where
+    // nothing was subtracted since, sees the same waterfall and would fail
+    // again: it is skipped. "Near": the two signals' tones overlap, with a
+    // tone spacing to spare.
+    const int n_tones = proto == FTX_FT4 ? 4 : 8;
+    const float near_hz = (float)(n_tones + 1) / mon->symbol_period;
+    int n_failed = 0, n_subtracted = 0, skipped = 0;
     // Hann window: noise bandwidth 1.5 bins; bins are rate / nfft apart.
-    float bin_bw = 1.5f * (float)rx->rate / (float)mon->nfft;
+    const float bin_bw = 1.5f * (float)rx->rate / (float)mon->nfft;
+    const int bs = mon->block_size;
+    int n_seen = 0, n_out = 0, total_cand = 0, pass = 0;
+    int64_t t_wf = 0, t_search = 0, t_noise = 0, t_decode = 0;
+    s_active = rx;
+    const int64_t t_begin = now_us();
+    bool out_of_time = false;
+    for (pass = 0; pass < rx->passes; pass++) {
+        int64_t t0 = now_us();
+        monitor_reset(mon);
+        for (int pos = 0; pos + bs <= n; pos += bs) {
+            monitor_process(mon, rx->work + pos);
+        }
+        int64_t t1 = now_us();
+        int n_cand = ftx_find_candidates(wf, MAX_CANDIDATES, cands, MIN_SCORE);
+        total_cand += n_cand;
+        int64_t t2 = now_us();
+        noise_baseline(wf, mon->symbol_period, rx->col_noise, rx->col_lvl, rx->column);
+        int64_t t3 = now_us();
 
-    static ftx_message_t seen[FTX_MAX_DECODES];
-    int n_seen = 0, n_out = 0;
-    for (int c = 0; c < n_cand && n_seen < FTX_MAX_DECODES; c++) {
-        const ftx_candidate_t *cand = &cands[c];
-        if (rx->yield && c % 20 == 19) {
-            rx->yield();
+        const int first_new = n_seen;
+        ftx_candidate_t *failed_prev = rx->failed[pass & 1], *failed_now = rx->failed[(pass + 1) & 1];
+        int n_failed_now = 0;
+        for (int c = 0; c < n_cand && n_seen < FTX_MAX_DECODES; c++) {
+            const ftx_candidate_t *cand = &cands[c];
+            if (rx->yield && c % 20 == 19) {
+                rx->yield();
+            }
+            if (rx->budget_us && c % 8 == 0 && now_us() - t_begin > rx->budget_us) {
+                out_of_time = true;
+                break;
+            }
+            if (pass > 0 && unchanged_failure(cand, failed_prev, n_failed, rx->subtracted_hz, n_subtracted, near_hz,
+                                              mon)) {
+                skipped++;
+                failed_now[n_failed_now++] = *cand; // still failed, still unchanged
+                continue;
+            }
+            ftx_message_t msg;
+            ftx_decode_status_t st;
+            if (!ftx_decode_candidate(wf, cand, LDPC_ITERATIONS, &msg, &st)) {
+                failed_now[n_failed_now++] = *cand;
+                continue;
+            }
+            bool dup = false;
+            for (int k = 0; k < n_seen && !dup; k++) {
+                dup = memcmp(seen[k].payload, msg.payload, sizeof(msg.payload)) == 0;
+            }
+            if (dup) {
+                continue;
+            }
+            seen_cand[n_seen] = *cand;
+            seen[n_seen++] = msg;
+            if (n_out >= max_out) {
+                continue;
+            }
+            ftx_decode_t *d = &out[n_out++];
+            ftx_message_offsets_t offsets;
+            if (ftx_message_decode(&msg, &s_hash_if, d->text, &offsets) != FTX_MESSAGE_RC_OK) {
+                strcpy(d->text, "(undecodable)");
+            }
+            d->freq_hz = (mon->min_bin + cand->freq_offset + (float)cand->freq_sub / wf->freq_osr) / mon->symbol_period;
+            // A waterfall row's analysis frame ends one symbol after the row's
+            // nominal time, so the best-matching row is one symbol late.
+            d->dt_s = (cand->time_offset + (float)cand->time_sub / wf->time_osr - 1.0f) * mon->symbol_period - 0.5f;
+            d->score = cand->score;
+            d->ldpc_errors = st.ldpc_errors;
+            d->snr_db = estimate_snr(wf, cand, &msg, rx->col_noise, bin_bw);
         }
-        ftx_message_t msg;
-        ftx_decode_status_t st;
-        if (!ftx_decode_candidate(wf, cand, LDPC_ITERATIONS, &msg, &st)) {
-            continue;
+        int64_t t4 = now_us();
+        t_wf += t1 - t0, t_search += t2 - t1, t_noise += t3 - t2, t_decode += t4 - t3;
+        // Another pass: only if this one found something, and if one more
+        // like it (with its subtractions, about as long again) fits.
+        const bool another_fits = !rx->budget_us || (t4 - t_begin) + (t4 - t0) <= rx->budget_us;
+        if (out_of_time || n_seen == first_new || pass + 1 == rx->passes || !another_fits) {
+            out_of_time = out_of_time || (!another_fits && n_seen > first_new && pass + 1 < rx->passes);
+            pass++;
+            break;
         }
-        bool dup = false;
-        for (int k = 0; k < n_seen && !dup; k++) {
-            dup = memcmp(seen[k].payload, msg.payload, sizeof(msg.payload)) == 0;
+        n_failed = n_failed_now;
+        n_subtracted = 0;
+        // Take this pass's signals out of the audio for the next.
+        for (int k = first_new; k < n_seen; k++) {
+            const ftx_candidate_t *cand = &seen_cand[k];
+            rx->subtracted_hz[n_subtracted++] = cand_hz(cand, mon);
+            uint8_t tones[FT4_NN > FT8_NN ? FT4_NN : FT8_NN];
+            int nn;
+            if (proto == FTX_FT4) {
+                ft4_encode(seen[k].payload, tones);
+                nn = FT4_NN;
+            } else {
+                ft8_encode(seen[k].payload, tones);
+                nn = FT8_NN;
+            }
+            float f0 = (mon->min_bin + cand->freq_offset + (float)cand->freq_sub / wf->freq_osr) / mon->symbol_period;
+            float t0s = (cand->time_offset + (float)cand->time_sub / wf->time_osr - 1.0f) * mon->symbol_period;
+            ftx_subtract(rx->sub, proto, rx->work, n, tones, nn, &f0, &t0s);
+            if (rx->yield && (k - first_new) % 10 == 9) {
+                rx->yield();
+            }
+            if (rx->budget_us && now_us() - t_begin > rx->budget_us) {
+                out_of_time = true;
+                break;
+            }
         }
-        if (dup) {
-            continue;
+        t_decode += now_us() - t4;
+        if (out_of_time) {
+            pass++;
+            break;
         }
-        seen[n_seen++] = msg;
-        if (n_out >= max_out) {
-            continue;
-        }
-        ftx_decode_t *d = &out[n_out++];
-        ftx_message_offsets_t offsets;
-        if (ftx_message_decode(&msg, &s_hash_if, d->text, &offsets) != FTX_MESSAGE_RC_OK) {
-            strcpy(d->text, "(undecodable)");
-        }
-        d->freq_hz = (mon->min_bin + cand->freq_offset + (float)cand->freq_sub / wf->freq_osr) / mon->symbol_period;
-        // A waterfall row's analysis frame ends one symbol after the row's
-        // nominal time, so the best-matching row is one symbol late.
-        d->dt_s = (cand->time_offset + (float)cand->time_sub / wf->time_osr - 1.0f) * mon->symbol_period - 0.5f;
-        d->score = cand->score;
-        d->ldpc_errors = st.ldpc_errors;
-        d->snr_db = estimate_snr(wf, cand, &msg, rx->col_noise, bin_bw);
     }
     hash_age(rx);
     s_active = NULL;
 
     if (stats) {
-        stats->candidates = n_cand;
+        stats->candidates = total_cand;
         stats->decoded = n_seen;
+        stats->passes = pass;
+        stats->skipped = skipped;
+        stats->out_of_time = out_of_time;
         stats->gain_db = 20.0f * log10f(gain);
-        int64_t t4 = now_us();
-        stats->waterfall_ms = (int)((t1 - t0) / 1000);
-        stats->search_ms = (int)((t2 - t1) / 1000);
-        stats->noise_ms = (int)((t3 - t2) / 1000);
-        stats->decode_ms = (int)((t4 - t3) / 1000);
+        stats->waterfall_ms = (int)(t_wf / 1000);
+        stats->search_ms = (int)(t_search / 1000);
+        stats->noise_ms = (int)(t_noise / 1000);
+        stats->decode_ms = (int)(t_decode / 1000);
     }
     return n_out;
 }

@@ -10,7 +10,7 @@
 #include <stdint.h>
 
 #define FTX_TEXT_LEN 36   // ft8_lib's FTX_MAX_MESSAGE_LENGTH
-#define FTX_MAX_DECODES 64
+#define FTX_MAX_DECODES 128
 #define FTX_F_MIN_HZ 200.0f
 #define FTX_F_MAX_HZ 3000.0f
 
@@ -26,8 +26,12 @@ typedef struct {
 } ftx_decode_t;
 
 typedef struct {
-    int candidates; // sync candidates tried
+    int candidates; // sync candidates found, over all passes
+    int skipped;    // of those, not decoded again: failed before, nothing changed near them
     int decoded;    // distinct messages
+    int passes;     // decode passes run (a pass after one that decoded
+                    // something works on the audio with those subtracted)
+    bool out_of_time; // stopped by the time budget
     float gain_db;  // level correction applied to the slot
     // Time spent, ms: waterfall, sync search, noise baseline, LDPC + SNR.
     int waterfall_ms, search_ms, noise_ms, decode_ms;
@@ -45,6 +49,17 @@ float ftx_slot_seconds(ftx_proto_t proto);
 // Optional: called between candidates during a decode, so a long decode
 // can let lower-priority work run (on the board: a one-tick sleep).
 void ftx_rx_set_yield(ftx_rx_t *rx, void (*yield)(void));
+
+// Decode passes per slot (default FTX_DEFAULT_PASSES): each pass after the
+// first decodes the audio with the earlier passes' signals subtracted. 1
+// turns subtraction off.
+#define FTX_DEFAULT_PASSES 3
+void ftx_rx_set_passes(ftx_rx_t *rx, int passes);
+
+// Time budget per slot (0, the default: none). A further pass starts only
+// if one more as long as the last still fits, and a pass stops when the
+// budget is spent, keeping what it decoded.
+void ftx_rx_set_budget_ms(ftx_rx_t *rx, int ms);
 
 // Decode n samples recorded from the start of a slot. Returns the number of
 // decodes written to out (at most max_out). The callsign table, used to
