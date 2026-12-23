@@ -27,7 +27,8 @@
 #include "ssb_rx.h"
 
 #define RATE 8000
-#define CAPTURE_S 14.0 // what the firmware hands over per FT8 slot
+#define CAPTURE_S 14.0    // what the firmware hands over per FT8 slot
+#define CAPTURE_FT4_S 6.5 // and per FT4 slot
 
 static float audio[12000 * 16];
 static ftx_decode_t dec[FTX_MAX_DECODES];
@@ -148,7 +149,9 @@ static int load_ref(const char *path, ref_t *ref, int cap)
     while (n < cap && fgets(line, sizeof(line), f)) {
         int t, snr, freq, off = 0;
         float dt;
-        if (sscanf(line, "%d %d %f %d ~ %n", &t, &snr, &dt, &freq, &off) < 4 || off == 0) {
+        char mark; // WSJT-X marks FT8 decodes '~' and FT4 decodes '+'
+        if (sscanf(line, "%d %d %f %d %c %n", &t, &snr, &dt, &freq, &mark, &off) < 5 || off == 0 ||
+            (mark != '~' && mark != '+')) {
             continue;
         }
         char *msg = line + off;
@@ -187,6 +190,14 @@ static int recordings(const char *dir, double min_recall, const char *iq_path)
     // FTX_BENCH_NATIVE=1 decodes at the recordings' 12 kHz, to see what
     // our 8 kHz costs.
     const int native = getenv("FTX_BENCH_NATIVE") != NULL;
+    // FTX_BENCH_FT4=1: the recordings are FT4 slots (audio only, not with an
+    // I/Q file).
+    const ftx_proto_t proto = getenv("FTX_BENCH_FT4") ? FTX_FT4 : FTX_FT8;
+    const double cap_s = proto == FTX_FT4 ? CAPTURE_FT4_S : CAPTURE_S;
+    if (proto == FTX_FT4 && iq_path) {
+        fprintf(stderr, "FT4 with an I/Q file is not supported\n");
+        return 2;
+    }
     ftx_rx_t *rx = ftx_rx_create(native ? 12000 : RATE);
     FILE *iqf = iq_path ? fopen(iq_path, "rb") : NULL;
     if (iq_path && !iqf) {
@@ -235,13 +246,13 @@ static int recordings(const char *dir, double min_recall, const char *iq_path)
             ssb_rx_init(&srx, SSB_USB, 100.0f, 3100.0f);
             n8 = ssb_rx_process(&srx, iq24, (int)(CAPTURE_S * 48000), audio, (int)(sizeof(audio) / sizeof(audio[0])));
         } else if (native) {
-            n8 = n12 < (int)(CAPTURE_S * 12000) ? n12 : (int)(CAPTURE_S * 12000);
+            n8 = n12 < (int)(cap_s * 12000) ? n12 : (int)(cap_s * 12000);
             memcpy(audio, x, sizeof(float) * (size_t)n8);
         } else {
-            n8 = resample_12k_to_8k(x, n12, audio, (int)(CAPTURE_S * RATE));
+            n8 = resample_12k_to_8k(x, n12, audio, (int)(cap_s * RATE));
         }
         free(x);
-        int n = ftx_rx_decode(rx, FTX_FT8, audio, n8, dec, FTX_MAX_DECODES, NULL);
+        int n = ftx_rx_decode(rx, proto, audio, n8, dec, FTX_MAX_DECODES, NULL);
         int hit = 0;
         for (int k = 0; k < n; k++) {
             normalise(dec[k].text);
