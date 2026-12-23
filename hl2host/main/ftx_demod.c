@@ -10,6 +10,8 @@
 #include <ft8/crc.h>
 #include <ft8/ldpc.h>
 
+#include "ftx_osd.h"
+
 // Baseband: NB samples over the whole (zero-padded) slot, so the rate is
 // sample_rate * NB / nfft (250 Hz for 8 kHz audio): 40 samples an FT8
 // symbol, 12 an FT4 one.
@@ -206,6 +208,15 @@ static inline double tone_pow(const ftx_demod_t *d, int k, int a, int b)
 }
 
 static int s_metric = -1; // -1: per protocol
+static int s_osd_depth, s_osd_pairs;
+static float s_osd_max = 1.0f;
+int s_osd_used;
+void ftx_demod_set_osd(int depth, int pairs, float max_dist)
+{
+    s_osd_depth = depth;
+    s_osd_pairs = pairs;
+    s_osd_max = max_dist;
+}
 static float s_scale = 1.0f;
 void ftx_demod_set_metric(int metric, float scale)
 {
@@ -359,7 +370,18 @@ ldpc:;
         *ldpc_errors = errors;
     }
     if (errors > 0) {
-        return false;
+        if (s_osd_depth <= 0) {
+            return false;
+        }
+        float dist = ftx_osd_decode(log174, s_osd_depth, s_osd_pairs, plain);
+        float total = 0.0f;
+        for (int i = 0; i < FTX_LDPC_N; i++) {
+            total += fabsf(log174[i]);
+        }
+        if (dist > s_osd_max * total) {
+            return false;
+        }
+        s_osd_used++;
     }
     uint8_t a91[FTX_LDPC_K_BYTES];
     pack_bits(plain, FTX_LDPC_K, a91);

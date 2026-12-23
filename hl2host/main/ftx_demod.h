@@ -38,3 +38,8 @@ bool ftx_demod_decode(ftx_demod_t *d, ftx_proto_t proto, float f0_hz, float t0_s
 // differences, as ft8_lib; 1: amplitude differences; 2: log-likelihoods
 // against the noise, times scale; 3: those, rescaled like 0).
 void ftx_demod_set_metric(int metric, float scale);
+
+// Experimental: ordered-statistics decoding (ftx_osd.h) when belief
+// propagation fails, at this depth (0: off, the default); a result is kept
+// if its distance is at most max_dist of the total |LLR|, and its CRC holds.
+void ftx_demod_set_osd(int depth, int pairs, float max_dist);

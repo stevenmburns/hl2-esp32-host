@@ -597,6 +597,15 @@ int ftx_rx_decode_stream(ftx_rx_t *rx, ftx_stream_t *s, ftx_decode_t *out, int m
             if (dup) {
                 continue;
             }
+            // A codeword with a good CRC (1 in 16384 by chance, so they turn
+            // up once the decoder works hard) that is no valid message is
+            // not kept, and nothing of it is subtracted.
+            char text[FTX_TEXT_LEN];
+            ftx_message_offsets_t offsets;
+            if (ftx_message_decode(&msg, &s_hash_if, text, &offsets) != FTX_MESSAGE_RC_OK || text[0] == '\0') {
+                failed_now[n_failed_now++] = *cand;
+                continue;
+            }
             seen_cand[n_seen] = *cand;
             rx->seen_f0[n_seen] = f0;
             rx->seen_t0[n_seen] = t0s;
@@ -605,10 +614,7 @@ int ftx_rx_decode_stream(ftx_rx_t *rx, ftx_stream_t *s, ftx_decode_t *out, int m
                 continue;
             }
             ftx_decode_t *d = &out[n_out++];
-            ftx_message_offsets_t offsets;
-            if (ftx_message_decode(&msg, &s_hash_if, d->text, &offsets) != FTX_MESSAGE_RC_OK) {
-                strcpy(d->text, "(undecodable)");
-            }
+            strcpy(d->text, text);
             d->freq_hz = f0;
             // A waterfall row's analysis frame ends one symbol after the row's
             // nominal time, so the best-matching row is one symbol late.

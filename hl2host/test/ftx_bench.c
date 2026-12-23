@@ -207,6 +207,12 @@ static int recordings(const char *dir, double min_recall, const char *iq_path)
         ftx_demod_set_metric(atoi(getenv("FTX_BENCH_METRIC")),
                              getenv("FTX_BENCH_SCALE") ? (float)atof(getenv("FTX_BENCH_SCALE")) : 1.0f);
     }
+    if (getenv("FTX_BENCH_OSD")) { // depth,pairs,max_dist
+        int depth = 0, pairs = 0;
+        float mx = 1.0f;
+        sscanf(getenv("FTX_BENCH_OSD"), "%d,%d,%f", &depth, &pairs, &mx);
+        ftx_demod_set_osd(depth, pairs, mx);
+    }
     if (getenv("FTX_BENCH_PASSES")) {
         ftx_rx_set_passes(rx, atoi(getenv("FTX_BENCH_PASSES")));
     }

@@ -98,12 +98,12 @@ FT4's, i.e. under a second after the slot ends.
 
 How well, against WSJT-X's own decodes (`jt9` at its deepest setting):
 
-| Recordings | slots | 1 pass | 3 passes |
-|---|---|---|---|
-| ft8_lib's samples, FT8 | 22 | 71% | 82% |
-| HL2, 15 m FT8 (busy: ~41 signals a slot) | 59 | 52% | 75% |
-| HL2, 20 m FT8 (three recordings, 30-54 a slot) | 110 | 40-50% | 63-71% |
-| HL2, 20 m FT4 (two recordings) | 105 | 66-74% | 75-81% |
+| Recordings | slots | 1 pass | 3 passes | laptop, deep |
+|---|---|---|---|---|
+| ft8_lib's samples, FT8 | 22 | 71% | 82% | 91% |
+| HL2, 15 m FT8 (busy: ~41 signals a slot) | 59 | 52% | 76% | 87% |
+| HL2, 20 m FT8 (three recordings, 30-54 a slot) | 110 | 40-50% | 64-71% | 81-83% |
+| HL2, 20 m FT4 (three recordings) | 224 | 66-74% | 75-81% | 85-93% |
 
 False decodes stay under 1% of the total. The board matches the laptop on
 the same audio played through the fake HL2 (15 m FT8: 70.9% vs 71.0% on
@@ -111,8 +111,27 @@ the same 15 slots; 69.8% vs 71.1% on 11 slots with the waterfall built
 during capture; FT4 88.4% on 16 slots). The HL2 recordings are cwskim's (192 ksps), cut into
 slots and decoded by `jt9` with its `ft8` module. In white noise every
 message decodes down to -17 dB SNR, half at about -18.7 dB; WSJT-X's limit
-is about -21 dB. Still to try: ordered-statistics decoding, a priori
-information.
+is about -21 dB.
+
+"Laptop, deep" is the same code with two more stages, on the laptop for
+now (about 0.7 s a slot there, too slow for the board as written):
+
+* `main/ftx_demod.c`: when a candidate fails, it is demodulated again on
+  its own: its band is cut out of one FFT of the slot and brought to
+  baseband, frequency and start time are found in fine steps on the sync
+  tones, and each symbol's tones are measured over exactly that symbol.
+  On a busy band most misses were signals with a neighbour of similar
+  strength, which the waterfall's coarse grid mixes in.
+* `main/ftx_osd.c`: ordered-statistics decoding when belief propagation
+  fails (re-encode the 91 most reliable bits, try flipping the least
+  reliable one or two). A result must also unpack to a valid message: of
+  the codewords OSD finds with a good CRC by chance, most do not.
+
+Its extra decodes (1-2% of the total) are nearly all stations jt9 decodes
+in other slots of the same recording. `ftx_rx_set_demod`,
+`ftx_demod_set_osd`; in ftx_bench `FTX_BENCH_DEMOD=1 FTX_BENCH_OSD=2,20,1`.
+Still to try: a priori information (callsigns and messages expected from
+earlier slots).
 
 ## Testing without the radio
 

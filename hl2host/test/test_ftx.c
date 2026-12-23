@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "ftx_demod.h"
 #include "ftx_rx.h"
 #include "ftx_slot.h"
 #include "ftx_subtract.h"
@@ -170,6 +171,38 @@ static void test_noise_only(ftx_rx_t *rx)
     CHECK(false_decodes == 0, "%d false decodes in 10 slots of noise", false_decodes);
 }
 
+// The laptop's deep settings (fine demodulation, then OSD): the same clean
+// decodes on the test bands, still no false decodes in noise (OSD finds a
+// codeword with a good CRC now and then: those must not get through), and
+// more weak signals than the default.
+static void test_deep(ftx_rx_t *rx)
+{
+    static const synth_msg_t weak = {FTX_FT8, "K1ABC W9XYZ EN37", 1300.0, 0.1, -19.5};
+    int weak_default = 0, weak_deep = 0;
+    for (int seed = 300; seed < 316; seed++) {
+        int n = run_iq(rx, FTX_FT8, &weak, 1, 1.0, (uint64_t)seed, NULL);
+        weak_default += find(n, weak.text) != NULL;
+    }
+    ftx_rx_set_demod(rx, 1);
+    ftx_demod_set_osd(2, 20, 1.0f);
+    for (int seed = 300; seed < 316; seed++) {
+        int n = run_iq(rx, FTX_FT8, &weak, 1, 1.0, (uint64_t)seed, NULL);
+        weak_deep += find(n, weak.text) != NULL;
+    }
+    int n = run_iq(rx, FTX_FT8, ft8_band, N_FT8_BAND, 1.0, 1, NULL);
+    check_decodes("deep FT8", n, ft8_band, N_FT8_BAND, 1.0);
+    int false_decodes = 0;
+    for (int seed = 400; seed < 420; seed++) {
+        false_decodes += run_iq(rx, FTX_FT8, NULL, 0, 1.0, (uint64_t)seed, NULL);
+        false_decodes += run_iq(rx, FTX_FT4, NULL, 0, 1.0, (uint64_t)seed, NULL);
+    }
+    ftx_demod_set_osd(0, 0, 1.0f);
+    ftx_rx_set_demod(rx, 0);
+    printf("  deep: weak -19.5 dB message %d/16 (default %d/16), %d false decodes in 40 noise slots\n", weak_deep,
+           weak_default, false_decodes);
+    CHECK(false_decodes == 0, "deep: %d false decodes in 40 slots of noise", false_decodes);
+    CHECK(weak_deep >= weak_default + 3, "deep: weak message %d/16, default %d/16", weak_deep, weak_default);
+}
 
 // ---- Slot capture -----------------------------------------------------------
 // Each test streams "audio" whose value is the sample's index, so a
@@ -577,6 +610,7 @@ int main(void)
     test_overlap(rx);
     test_stream_chunks(rx);
     test_noise_only(rx);
+    test_deep(rx);
     ftx_rx_free(rx);
     if (failures) {
         fprintf(stderr, "%d failure(s)\n", failures);
