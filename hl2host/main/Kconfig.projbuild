@@ -82,4 +82,39 @@ menu "HL2 host hardware"
                 Turn on if clockwise tunes down (same as swapping A and B).
     endmenu
 
+menu "FT8/FT4"
+        choice HL2_START_MODE
+            prompt "Mode at power-up"
+            default HL2_START_SSB
+            help
+                A long press on the encoder steps SSB -> FT8 -> FT4.
+            config HL2_START_SSB
+                bool "SSB"
+            config HL2_START_FT8
+                bool "FT8"
+            config HL2_START_FT4
+                bool "FT4"
+        endchoice
+        config HL2_NTP_SERVER
+            string "NTP server"
+            default "pool.ntp.org"
+            help
+                FT8 and FT4 need the clock within about a second of UTC.
+                The board sets it over the network at start-up and then
+                hourly.
+        config HL2_FTX_BOARD_BENCH
+            bool "Benchmark the fine demodulator at boot"
+            default n
+            help
+                Times the fine demodulator, OSD and a priori decoding on a
+                synthetic slot before anything else starts, and logs the
+                results on the console. For development only.
+        config HL2_FTX_DEMOD_DOUBLE
+            bool "Fine demodulator in double precision"
+            default n
+            help
+                The ESP32-S3 does double precision in software; float is
+                the default. For comparison only.
+    endmenu
+
 endmenu

@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HL2 host: decodes</title>
+<style>
+  :root {
+    --bg: #101418; --panel: #182028; --line: #26303a; --text: #d8dee4; --dim: #8090a0;
+    --cq: #1d3a26; --cq-text: #8fe0a8; --hi: #3a3020; --hi-text: #f0d080; --bad: #d05050; --good: #30c060;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 14px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  body { display: flex; flex-direction: column; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 8px 12px;
+    background: var(--panel); border-bottom: 1px solid var(--line); }
+  h1 { font-size: 15px; margin: 0; font-weight: 600; }
+  .radio { font-variant-numeric: tabular-nums; }
+  .radio b { font-weight: 600; }
+  .link { display: inline-flex; align-items: center; gap: 6px; color: var(--dim); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--bad); }
+  .dot.ok { background: var(--good); }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-left: auto; }
+  input[type=search] { background: var(--bg); color: var(--text); border: 1px solid var(--line);
+    border-radius: 4px; padding: 4px 8px; width: 13em; font: inherit; }
+  label { color: var(--dim); white-space: nowrap; }
+  main { flex: 1; overflow-y: auto; position: relative; }
+  table { border-collapse: collapse; width: 100%;
+    font: 13px/1.45 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  thead th { position: sticky; top: 0; background: var(--panel); color: var(--dim); font-weight: 500;
+    text-align: right; padding: 4px 10px; border-bottom: 1px solid var(--line); z-index: 1; }
+  thead th.msg, td.msg { text-align: left; }
+  td { padding: 1px 10px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  td.msg { width: 100%; }
+  tr.cq td { background: var(--cq); }
+  tr.cq td.msg { color: var(--cq-text); }
+  tr.hi td { background: var(--hi); }
+  tr.hi td.msg { color: var(--hi-text); }
+  tr.slot td { color: var(--dim); text-align: left; padding: 5px 10px 2px; border-top: 1px solid var(--line);
+    font-size: 12px; }
+  .ap { color: var(--dim); font-size: 11px; margin-left: 6px; cursor: help; }
+  #empty { color: var(--dim); padding: 24px 12px; }
+  #more { position: fixed; right: 16px; bottom: 16px; display: none; padding: 6px 12px; border: 0;
+    border-radius: 16px; background: #2f6fd0; color: white; font: inherit; cursor: pointer; }
+  @media (max-width: 520px) {
+    header { padding: 6px 8px; }
+    table { font-size: 12px; }
+    td, thead th { padding-left: 4px; padding-right: 4px; }
+    td.msg, thead th.msg { padding-left: 8px; }
+  }
+  footer { padding: 4px 12px; color: var(--dim); font-size: 12px; border-top: 1px solid var(--line);
+    background: var(--panel); }
+</style>
+</head>
+<body>
+<header>
+  <h1>HL2 host</h1>
+  <span class="radio"><b id="mode">-</b> <span id="dial"></span></span>
+  <span class="link"><span class="dot" id="dot"></span><span id="link">connecting</span></span>
+  <div class="controls">
+    <input type="search" id="filter" placeholder="Filter, e.g. a callsign" autocomplete="off" spellcheck="false">
+    <label><input type="checkbox" id="cqonly"> CQ only</label>
+    <label title="Highlight messages that contain this text">Watch <input type="search" id="watch"
+      placeholder="your call" autocomplete="off" spellcheck="false" style="width:8em"></label>
+  </div>
+</header>
+<main id="scroller">
+  <table>
+    <thead><tr><th>UTC</th><th>dB</th><th>DT</th><th>Freq</th><th class="msg">Message</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <div id="empty">No decodes yet. They appear about a second after each slot ends.</div>
+</main>
+<button id="more">New decodes &darr;</button>
+<footer id="foot">&nbsp;</footer>
+<script>
+"use strict";
+const MAX_ROWS = 3000;
+const POLL_MS = 1500;
+const $ = (id) => document.getElementById(id);
+const rows = $("rows"), scroller = $("scroller");
+let since = 0, lastSlot = null, lastDial = null, total = 0, failures = 0;
+
+const pad = (n, w = 2) => String(n).padStart(w, "0");
+function utc(t) {
+  const d = new Date(t * 1000);
+  return pad(d.getUTCHours()) + pad(d.getUTCMinutes()) + pad(d.getUTCSeconds());
+}
+function mhz(hz) { return (hz / 1e6).toFixed(3) + " MHz"; }
+function bandOf(hz) {
+  const bands = [[1.8, 2, "160m"], [3.5, 4, "80m"], [5.3, 5.4, "60m"], [7, 7.3, "40m"], [10.1, 10.15, "30m"],
+    [14, 14.35, "20m"], [18.068, 18.168, "17m"], [21, 21.45, "15m"], [24.89, 24.99, "12m"], [28, 29.7, "10m"],
+    [50, 54, "6m"]];
+  const m = hz / 1e6;
+  for (const [lo, hi, name] of bands) if (m >= lo && m <= hi) return name;
+  return "";
+}
+
+function cell(tr, text, cls) {
+  const td = document.createElement("td");
+  td.textContent = text;
+  if (cls) td.className = cls;
+  tr.appendChild(td);
+  return td;
+}
+
+// Rows show or hide by the filters; the slot separators follow their rows.
+function matches(tr) {
+  const f = $("filter").value.trim().toUpperCase();
+  if ($("cqonly").checked && !tr.dataset.text.startsWith("CQ ")) return false;
+  return !f || tr.dataset.text.includes(f);
+}
+function applyFilters() {
+  const w = $("watch").value.trim().toUpperCase();
+  let sep = null, any = false;
+  const finish = () => { if (sep) sep.style.display = any ? "" : "none"; };
+  for (const tr of rows.children) {
+    if (tr.classList.contains("slot")) { finish(); sep = tr; any = false; continue; }
+    const show = matches(tr);
+    tr.style.display = show ? "" : "none";
+    tr.classList.toggle("hi", !!w && tr.dataset.text.includes(w));
+    any = any || show;
+  }
+  finish();
+}
+
+function atBottom() { return scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40; }
+
+function add(d) {
+  const slotKey = d.t + "/" + d.proto + "/" + d.dial;
+  if (slotKey !== lastSlot) {
+    const tr = document.createElement("tr");
+    tr.className = "slot";
+    const td = cell(tr, "", "");
+    td.colSpan = 5;
+    const dialNote = d.dial !== lastDial ? "   " + mhz(d.dial) + " " + bandOf(d.dial) : "";
+    td.textContent = "── " + utc(d.t).replace(/(..)(..)(..)/, "$1:$2:$3") + "  " + d.proto + dialNote;
+    rows.appendChild(tr);
+    lastSlot = slotKey;
+    lastDial = d.dial;
+  }
+  const tr = document.createElement("tr");
+  tr.dataset.text = d.text.toUpperCase();
+  if (d.text.startsWith("CQ ")) tr.className = "cq";
+  cell(tr, utc(d.t));
+  cell(tr, (d.snr > 0 ? "+" : "") + d.snr);
+  cell(tr, d.dt.toFixed(1));
+  cell(tr, String(d.freq));
+  const msg = cell(tr, d.text, "msg");
+  if (d.ap) {
+    const a = document.createElement("span");
+    a.className = "ap";
+    a.textContent = "a";
+    a.title = "Decoded with the callsigns of a QSO heard in the last few slots";
+    msg.appendChild(a);
+  }
+  const w = $("watch").value.trim().toUpperCase();
+  tr.classList.toggle("hi", !!w && tr.dataset.text.includes(w));
+  tr.style.display = matches(tr) ? "" : "none";
+  rows.appendChild(tr);
+  total++;
+}
+
+function trim() {
+  while (rows.children.length > MAX_ROWS) rows.removeChild(rows.firstChild);
+}
+
+function setLink(ok, text) {
+  $("dot").classList.toggle("ok", ok);
+  $("link").textContent = text;
+}
+
+async function poll() {
+  let again = false;
+  try {
+    const r = await fetch("/api/decodes?since=" + since, { cache: "no-store" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const j = await r.json();
+    failures = 0;
+    $("mode").textContent = j.mode;
+    $("dial").textContent = j.mode === "SSB" ? mhz(j.dial) : mhz(j.dial) + " " + bandOf(j.dial);
+    setLink(true, "live");
+    const log = j.log;
+    if (log) {
+      if (log.last < since) { // the board restarted: start over
+        rows.textContent = "";
+        since = 0; lastSlot = null; lastDial = null; total = 0;
+        again = true;
+      } else {
+        const stick = atBottom();
+        for (const d of log.decodes) add(d);
+        since = log.last;
+        trim();
+        if (log.decodes.length) {
+          $("empty").style.display = "none";
+          if (stick) scroller.scrollTop = scroller.scrollHeight;
+          else $("more").style.display = "block";
+          applyFilters(); // separators of filtered-out slots
+        }
+        again = log.more;
+      }
+    }
+    $("foot").textContent = total + " decodes since this page opened" +
+      (j.mode === "SSB" ? " · the radio is in SSB: switch to FT8 or FT4 (long press) to decode" : "");
+  } catch (e) {
+    failures++;
+    setLink(false, failures > 2 ? "no connection to the board" : "reconnecting");
+  }
+  setTimeout(poll, again ? 0 : POLL_MS);
+}
+
+scroller.addEventListener("scroll", () => { if (atBottom()) $("more").style.display = "none"; });
+$("more").addEventListener("click", () => { scroller.scrollTop = scroller.scrollHeight; });
+for (const id of ["filter", "cqonly", "watch"]) $(id).addEventListener("input", applyFilters);
+$("watch").value = localStorage.getItem("watch") || "";
+$("watch").addEventListener("input", () => localStorage.setItem("watch", $("watch").value));
+poll();
+</script>
+</body>
+</html>

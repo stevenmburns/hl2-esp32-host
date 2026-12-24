@@ -8,8 +8,11 @@
 
 typedef struct {
     void (*on_turn)(int32_t detents); // positive = clockwise
-    void (*on_click)(void);
+    void (*on_click)(void); // short press, on release
+    void (*on_long)(void);  // held ENCODER_LONG_MS, while still held
 } encoder_cb_t;
+
+#define ENCODER_LONG_MS 600
 
 // Pins and counts per detent come from menuconfig. Starts a polling task on
 // core 0; the callbacks run on it.

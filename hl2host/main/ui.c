@@ -27,6 +27,8 @@ static lv_obj_t *s_unit;
 static lv_obj_t *s_link;
 static lv_obj_t *s_stats;
 static lv_obj_t *s_meter;
+static lv_obj_t *s_dec;    // FT8/FT4: two decode lines
+static lv_obj_t *s_status; // FT8/FT4: slot time and count
 
 static void apply_timer(lv_timer_t *t);
 
@@ -115,6 +117,16 @@ static void build_screen(void)
     lv_label_set_text(s_unit, "MHz");
     s_stats = label(scr, &lv_font_montserrat_14, lv_color_hex(0x8090A0), LV_ALIGN_CENTER, 60);
 
+    // Digital modes. Text must stay inside the meter arc (radius ~105 px):
+    // the second decode line has about 150 px, the status line about 110.
+    s_dec = label(scr, &lv_font_montserrat_14, lv_color_hex(0xE0E0E0), LV_ALIGN_CENTER, 56);
+    lv_obj_set_width(s_dec, 190);
+    lv_obj_set_style_text_align(s_dec, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_long_mode(s_dec, LV_LABEL_LONG_CLIP);
+    s_status = label(scr, &lv_font_montserrat_14, lv_color_hex(0x8090A0), LV_ALIGN_CENTER, 90);
+    lv_obj_set_hidden(s_dec, true);
+    lv_obj_set_hidden(s_status, true);
+
     lv_timer_create(apply_timer, 50, NULL);
 }
 
@@ -165,8 +177,10 @@ esp_err_t ui_init(void)
 
 static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 static struct {
-    bool freq_dirty, link_dirty, stream_dirty, step_dirty;
+    bool freq_dirty, link_dirty, stream_dirty, step_dirty, mode_dirty, ftx_dirty;
     uint32_t freq_hz, step_hz;
+    radio_mode_t mode;
+    char status[32], line1[48], line2[48];
     ui_link_t link;
     float pkt_per_s, dbfs;
     uint32_t lost_per_s;
@@ -206,6 +220,24 @@ void ui_set_stream(float pkt_per_s, uint32_t lost_per_s, float dbfs)
     taskEXIT_CRITICAL(&s_mux);
 }
 
+void ui_set_mode(radio_mode_t mode)
+{
+    taskENTER_CRITICAL(&s_mux);
+    s_pending.mode = mode;
+    s_pending.mode_dirty = true;
+    taskEXIT_CRITICAL(&s_mux);
+}
+
+void ui_set_ftx(const char *status, const char *line1, const char *line2)
+{
+    taskENTER_CRITICAL(&s_mux);
+    snprintf(s_pending.status, sizeof(s_pending.status), "%s", status);
+    snprintf(s_pending.line1, sizeof(s_pending.line1), "%s", line1);
+    snprintf(s_pending.line2, sizeof(s_pending.line2), "%s", line2);
+    s_pending.ftx_dirty = true;
+    taskEXIT_CRITICAL(&s_mux);
+}
+
 static void draw_freq(uint32_t hz)
 {
     // 14200000 -> "14.200.000"
@@ -213,12 +245,30 @@ static void draw_freq(uint32_t hz)
                           (unsigned long)(hz / 1000 % 1000), (unsigned long)(hz % 1000));
 }
 
-static void draw_step(uint32_t hz)
+static void draw_unit(radio_mode_t mode, uint32_t hz)
 {
-    if (hz >= 1000) {
+    if (mode != RADIO_SSB) {
+        lv_label_set_text_fmt(s_unit, "MHz    %s", radio_mode_name(mode));
+    } else if (hz >= 1000) {
         lv_label_set_text_fmt(s_unit, "MHz    step %lu kHz", (unsigned long)(hz / 1000));
     } else {
         lv_label_set_text_fmt(s_unit, "MHz    step %lu Hz", (unsigned long)hz);
+    }
+}
+
+static void draw_mode(radio_mode_t mode)
+{
+    bool digital = mode != RADIO_SSB;
+    if (digital) {
+        lv_obj_set_hidden(s_stats, true);
+        lv_obj_set_hidden(s_dec, false);
+        lv_obj_set_hidden(s_status, false);
+        lv_label_set_text(s_dec, "");
+        lv_label_set_text(s_status, "waiting for a slot");
+    } else {
+        lv_obj_set_hidden(s_stats, false);
+        lv_obj_set_hidden(s_dec, true);
+        lv_obj_set_hidden(s_status, true);
     }
 }
 
@@ -263,12 +313,20 @@ static void apply_timer(lv_timer_t *t)
     taskENTER_CRITICAL(&s_mux);
     typeof(s_pending) p = s_pending;
     s_pending.freq_dirty = s_pending.link_dirty = s_pending.stream_dirty = s_pending.step_dirty = false;
+    s_pending.mode_dirty = s_pending.ftx_dirty = false;
     taskEXIT_CRITICAL(&s_mux);
     if (p.freq_dirty) {
         draw_freq(p.freq_hz);
     }
-    if (p.step_dirty) {
-        draw_step(p.step_hz);
+    if (p.mode_dirty) {
+        draw_mode(p.mode);
+    }
+    if (p.step_dirty || p.mode_dirty) {
+        draw_unit(p.mode, p.step_hz);
+    }
+    if (p.ftx_dirty && p.mode != RADIO_SSB) {
+        lv_label_set_text(s_status, p.status);
+        lv_label_set_text_fmt(s_dec, "%s\n%s", p.line1, p.line2);
     }
     if (p.link_dirty) {
         draw_link(p.link);

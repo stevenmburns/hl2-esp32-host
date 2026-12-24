@@ -46,7 +46,8 @@ static void encoder_task(void *arg)
     tuning_detent_t det;
     tuning_detent_init(&det, CONFIG_HL2_ENC_COUNTS_PER_DETENT, count);
 
-    int level = 1, stable = 0; // switch closes to ground: 0 = pressed
+    tuning_btn_t btn; // switch closes to ground: 0 = pressed
+    tuning_btn_init(&btn, POLL_MS, BUTTON_STABLE_POLLS, ENCODER_LONG_MS);
     for (;;) {
         vTaskDelay(pdMS_TO_TICKS(POLL_MS));
         if (pcnt_unit_get_count(s_unit, &count) == ESP_OK) {
@@ -55,15 +56,11 @@ static void encoder_task(void *arg)
                 s_cb.on_turn(n);
             }
         }
-        int now = gpio_get_level(CONFIG_HL2_ENC_PIN_SW);
-        if (now == level) {
-            stable = 0;
-        } else if (++stable >= BUTTON_STABLE_POLLS) {
-            level = now;
-            stable = 0;
-            if (level == 0 && s_cb.on_click) {
-                s_cb.on_click();
-            }
+        tuning_btn_event_t ev = tuning_btn_update(&btn, gpio_get_level(CONFIG_HL2_ENC_PIN_SW));
+        if (ev == TUNING_BTN_CLICK && s_cb.on_click) {
+            s_cb.on_click();
+        } else if (ev == TUNING_BTN_LONG && s_cb.on_long) {
+            s_cb.on_long();
         }
     }
 }

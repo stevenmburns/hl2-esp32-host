@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <string.h>
 #include <stdlib.h>
 
 #include "../main/tuning.h"
@@ -108,8 +109,71 @@ static void test_detent(void)
     CHECK(tuning_detent_update(&d, 3) == 3);
 }
 
+// Feed `polls` polls of one raw level; returns the last non-NONE event.
+static tuning_btn_event_t hold(tuning_btn_t *b, int level, int polls, int *events)
+{
+    tuning_btn_event_t last = TUNING_BTN_NONE;
+    for (int i = 0; i < polls; i++) {
+        tuning_btn_event_t e = tuning_btn_update(b, level);
+        if (e != TUNING_BTN_NONE) {
+            last = e;
+            (*events)++;
+        }
+    }
+    return last;
+}
+
+static void test_button(void)
+{
+    tuning_btn_t b;
+    int ev = 0;
+    // 5 ms polls, 4 to debounce, 600 ms for a long press.
+    tuning_btn_init(&b, 5, 4, 600);
+    CHECK(hold(&b, 1, 50, &ev) == TUNING_BTN_NONE && ev == 0);
+    // Short press: nothing while held, a click on release.
+    CHECK(hold(&b, 0, 40, &ev) == TUNING_BTN_NONE && ev == 0);
+    CHECK(hold(&b, 1, 10, &ev) == TUNING_BTN_CLICK && ev == 1);
+    // Long press: fires once while still held, nothing on release.
+    ev = 0;
+    CHECK(hold(&b, 0, 115, &ev) == TUNING_BTN_NONE && ev == 0); // 4 debounce + 111 polls < 600 ms
+    CHECK(hold(&b, 0, 10, &ev) == TUNING_BTN_LONG && ev == 1);
+    CHECK(hold(&b, 0, 200, &ev) == TUNING_BTN_NONE && ev == 1);
+    CHECK(hold(&b, 1, 10, &ev) == TUNING_BTN_NONE && ev == 1);
+    // Bounce shorter than the debounce does nothing.
+    ev = 0;
+    for (int i = 0; i < 20; i++) {
+        hold(&b, 0, 2, &ev);
+        hold(&b, 1, 1, &ev);
+    }
+    CHECK(ev == 0);
+}
+
+static void test_modes(void)
+{
+    CHECK(strcmp(radio_mode_name(RADIO_FT8), "FT8") == 0 && strcmp(radio_mode_name(RADIO_FT4), "FT4") == 0);
+    CHECK(radio_dial_count(RADIO_SSB) == 0 && radio_dial_count(RADIO_FT8) == 10 && radio_dial_count(RADIO_FT4) == 8);
+    for (radio_mode_t m = RADIO_FT8; m <= RADIO_FT4; m++) {
+        for (int i = 1; i < radio_dial_count(m); i++) {
+            CHECK(radio_dial_hz(m, i) > radio_dial_hz(m, i - 1));
+        }
+        for (int i = 0; i < radio_dial_count(m); i++) {
+            CHECK(radio_dial_hz(m, i) >= TUNING_MIN_HZ && radio_dial_hz(m, i) <= TUNING_MAX_HZ);
+        }
+    }
+    CHECK(radio_dial_nearest(RADIO_FT8, 14200000) == 5);           // 20 m -> 14.074
+    CHECK(radio_dial_hop(RADIO_FT8, 14200000, 0) == 14074000);     // entering FT8 on 20 m
+    CHECK(radio_dial_hop(RADIO_FT8, 14074000, 1) == 18100000);
+    CHECK(radio_dial_hop(RADIO_FT8, 14074000, -2) == 7074000);
+    CHECK(radio_dial_hop(RADIO_FT8, 1840000, -3) == 1840000);      // stops at the ends
+    CHECK(radio_dial_hop(RADIO_FT8, 28074000, 5) == 28074000);
+    CHECK(radio_dial_hop(RADIO_FT4, 7074000, 0) == 7047500);
+    CHECK(radio_dial_hop(RADIO_SSB, 7100000, 3) == 7100000);
+}
+
 int main(void)
 {
+    test_button();
+    test_modes();
     test_turn();
     test_init_and_steps();
     test_detent();

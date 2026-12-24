@@ -2,12 +2,12 @@
 
 Standalone ESP32-S3 host for a Hermes-Lite 2 over HPSDR Protocol 1 (an
 MIT-licensed clean implementation; Quisk is only used as a behavioural
-reference). Goal: SSB receive and transmit with a frequency readout on I2C,
-no PC.
+reference). Goal: SSB and FT8/FT4 receive and transmit with a small round
+display and a knob, no PC.
 
-Current step: join WiFi, find the HL2 by discovery, stream 48 kHz RX I/Q,
-and log packet rate, loss, reordering and the measured signal level and
-frequency once a second.
+Today it receives: it finds the HL2 by discovery, streams 48 kHz I/Q,
+demodulates SSB to the I2S amplifier, and decodes FT8 or FT4 on the second
+core. Transmit comes next.
 
 ## Build and flash
 
@@ -57,6 +57,107 @@ Options in `idf.py menuconfig` -> HL2 host hardware -> Tuning encoder: pins,
 "Reverse direction" if clockwise tunes down, and counts per detent (use 2 if
 one click moves two steps).
 
+## Modes: SSB, FT8, FT4
+
+A long press on the knob (0.6 s) steps SSB -> FT8 -> FT4 -> SSB.
+
+* **SSB**: the knob tunes by the step; LSB below 10 MHz, USB above.
+* **FT8 / FT4**: the knob hops between the bands' standard dial frequencies
+  (14.074 MHz and so on); the receiver switches to USB with a 100-3100 Hz
+  passband. About a second after each slot ends the display shows the slot
+  time, the number of decodes and the two strongest; later decode passes
+  add to it over the next ~10 s. Every decode is logged on the serial
+  console in WSJT-X's format, and listed on the web page (below).
+
+**Web page.** Every decode is also listed on the board's web page, at
+`http://hl2host.local/` (mDNS; or the board's IP address, logged on the
+console at start-up), like WSJT-X's Band Activity window: UTC, SNR, DT,
+audio frequency and message, slot by slot, newest at the bottom. CQs are
+green; an "a" marks a decode made with the callsigns of a QSO heard in the
+last few slots. A filter box (e.g. a callsign), "CQ only", and a "Watch"
+box that highlights messages with your call (remembered by the browser).
+The board keeps the last 1000 decodes, so a page opened later shows the
+recent past. The page (`main/web/index.html`, built into the firmware) polls
+`/api/decodes?since=N` (`main/web.c`, `main/ftx_log.c`) every 1.5 s; it
+needs no internet connection.
+
+Decoding needs the clock within about a second of UTC: the board sets it by
+SNTP (`pool.ntp.org`; change it in `idf.py menuconfig` -> HL2 host
+hardware -> FT8/FT4, which also sets the mode at power-up).
+
+How it works: the radio task passes the audio (8 kHz, before the AGC) to a
+capture task on core 1, which records each slot into PSRAM, lined up on the
+UTC slot boundaries (`main/ftx_slot.c`), and builds the first pass's
+waterfall as the audio arrives. 14 s into an FT8 slot (6.5 s for FT4) the
+slot goes to a decode task on core 0, which runs [ft8_lib](https://github.com/kgoba/ft8_lib) (MIT,
+vendored in `components/ft8_lib`) through `main/ftx_rx.c`: level
+correction, a callsign hash table, DT and an SNR estimate in WSJT-X's 2500 Hz
+convention. `main/ftx_ldpc.c` replaces ft8_lib's LDPC decoder with a faster
+one (same results).
+
+Decoding runs in up to three passes. After each pass the messages it
+decoded are resynthesised and subtracted from the audio
+(`main/ftx_subtract.c`: frequency and start time refined, amplitude and
+phase followed through fading), and the next pass decodes what they were
+covering. On a busy band most signals overlap a neighbour; without
+subtraction those are mostly lost. A pass skips candidates that failed
+before where nothing was subtracted since. A time budget (12.5 s of an FT8
+slot's 15, 6 s of FT4's 7.5) stops early rather than miss the next slot:
+a busy FT8 slot takes 10-12.5 s on the board, FT4 2.5-5 s. Each pass's
+decodes are shown as it ends: on a busy band the first pass (about two
+thirds of the decodes) is out 15.6-16.1 s into an FT8 slot, 7.7-8.5 s into
+FT4's, i.e. under a second after the slot ends.
+
+How well, against WSJT-X's own decodes (`jt9` at its deepest setting):
+
+| Recordings | slots | 1 pass | 3 passes | laptop, deep | + a priori |
+|---|---|---|---|---|---|
+| ft8_lib's samples, FT8 | 22 | 71% | 82% | 91% | 92% |
+| HL2, 15 m FT8 (busy: ~41 signals a slot) | 59 | 52% | 76% | 87% | 91% |
+| HL2, 20 m FT8 (three recordings, 30-54 a slot) | 110 | 40-50% | 64-71% | 81-83% | 87-90% |
+| HL2, 20 m FT4 (three recordings) | 224 | 66-74% | 75-81% | 85-93% | 87-95% |
+
+False decodes stay under 1% of the total. The board matches the laptop on
+the same audio played through the fake HL2 (15 m FT8: 70.9% vs 71.0% on
+the same 15 slots; 69.8% vs 71.1% on 11 slots with the waterfall built
+during capture; FT4 88.4% on 16 slots). The HL2 recordings are cwskim's (192 ksps), cut into
+slots and decoded by `jt9` with its `ft8` module. In white noise every
+message decodes down to -17 dB SNR, half at about -18.7 dB; WSJT-X's limit
+is about -21 dB.
+
+"Laptop, deep" is the same code with two more stages, on the laptop for
+now (about 0.7 s a slot there, too slow for the board as written):
+
+* `main/ftx_demod.c`: when a candidate fails, it is demodulated again on
+  its own: its band is cut out of one FFT of the slot and brought to
+  baseband, frequency and start time are found in fine steps on the sync
+  tones, and each symbol's tones are measured over exactly that symbol.
+  On a busy band most misses were signals with a neighbour of similar
+  strength, which the waterfall's coarse grid mixes in.
+* `main/ftx_osd.c`: ordered-statistics decoding when belief propagation
+  fails (re-encode the 91 most reliable bits, try flipping the least
+  reliable one or two). A result must also unpack to a valid message: of
+  the codewords OSD finds with a good CRC by chance, most do not.
+
+Its extra decodes (1-2% of the total) are nearly all stations jt9 decodes
+in other slots of the same recording. `ftx_rx_set_demod`,
+`ftx_demod_set_osd`; in ftx_bench `FTX_BENCH_DEMOD=1 FTX_BENCH_OSD=2,20,1`.
+
+"+ a priori" adds decoding with known callsigns (`ftx_rx_set_ap`; in
+ftx_bench `FTX_BENCH_AP=1`, about 20% more time). The receiver keeps the
+QSOs heard in the last four slots: a station that called CQ is likely to
+call again on its frequency, and in "A B ..." B is likely to send to A
+again and A to answer B on A's frequency. A candidate near such a
+frequency that fails is decoded again with those two callsigns' 58 bits
+(and the message type) fixed, leaving the code far fewer bits to find.
+WSJT-X does this only for its own QSO partner, so a priori decodes find
+messages jt9 misses: a quarter of them (284 of 1106) are not in its list. They
+look real rather than false: none has a callsign jt9 never decoded, and of
+the 127 that carry a grid locator, 126 match the locator jt9 decoded for
+that station in another slot (a false decode's would be random). Taking
+only the first callsign as known (answers to a CQ, at any frequency) adds
+under a point and lets in clear false decodes, so it is not done.
+
 ## Testing without the radio
 
 `tools/fake_hl2.py` stands in for the HL2 on the LAN (run it on a machine on
@@ -68,12 +169,43 @@ as +1000 Hz. `--drop-every N` skips packets to check loss counting.
 python3 tools/fake_hl2.py [--tone HZ] [--drop-every N]
 ```
 
+For FT8 it can play recordings instead, one per UTC 15 s slot, at an RF
+frequency (convert 12 kHz WAVs of one slot each with `test/ftx_mkiq`):
+
+```
+make -C test ftx_mkiq
+test/ftx_mkiq rec.iq /path/to/ft8_lib/test/wav/*.wav
+python3 tools/fake_hl2.py --iq-slots rec.iq --iq-freq 14074000
+```
+
+To work on the web page without the board, `tools/web_preview.py` serves
+it on the laptop with the board's API, replaying decode files in WSJT-X's
+format (one per slot, as `jt9` writes them) one slot per 15 s:
+
+```
+python3 -I tools/web_preview.py DIR [--ft4] [--port 8080]   # then http://localhost:8080/
+```
+
 ## Tests
 
-Protocol packet helpers (`main/hl2_proto.c`) have host unit tests, checked
-against packets encoded by the independent Python fake, and the tuning logic
-(`main/tuning.c`) has its own:
+Host unit tests (C, with AddressSanitizer and UBSan) cover the protocol
+packets (checked against packets from the independent Python fake), tuning,
+the SSB chain and AGC, the resampler and clock-drift loop, and FT8/FT4:
+synthetic signals through the real receive chain, slot capture timing, and
+our LDPC decoder against ft8_lib's.
 
 ```
 make -C test
 ```
+
+FT8 decoder benchmark against WSJT-X, on ft8_lib's recordings (CI runs it
+too, and fails below 78% recall):
+
+```
+git clone https://github.com/kgoba/ft8_lib /tmp/ft8_lib
+make -C test bench FT8_WAV_DIR=/tmp/ft8_lib/test/wav MIN_RECALL=78
+```
+
+`test/ftx_bench recordings DIR` takes any directory of 12 kHz slot WAVs
+with WSJT-X's decodes in a `.txt` beside each. `FTX_BENCH_FT4=1` for FT4
+slots, `FTX_BENCH_PASSES=N` to compare pass counts.

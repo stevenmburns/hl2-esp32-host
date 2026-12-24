@@ -17,3 +17,4 @@ dependencies:
   espressif/esp_lcd_gc9a01: ^2
   espressif/esp_lvgl_port: ^2
   lvgl/lvgl: ^9
+  espressif/mdns: ^1

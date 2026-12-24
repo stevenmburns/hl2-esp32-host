@@ -39,3 +39,32 @@ typedef struct {
 void tuning_detent_init(tuning_detent_t *d, int counts_per_detent, int32_t count);
 // Returns the number of whole detents moved since the last call.
 int32_t tuning_detent_update(tuning_detent_t *d, int32_t count);
+
+// Push button: debounced press/release, told apart as a short click (on
+// release) or a long press (as soon as it has been held long_ms).
+typedef enum { TUNING_BTN_NONE, TUNING_BTN_CLICK, TUNING_BTN_LONG } tuning_btn_event_t;
+
+typedef struct {
+    int level;     // debounced level: 1 released, 0 pressed (switch to ground)
+    int stable;    // polls the raw level has disagreed with `level`
+    int held_ms;   // time pressed so far
+    bool long_sent;
+    int poll_ms, stable_polls, long_ms;
+} tuning_btn_t;
+
+void tuning_btn_init(tuning_btn_t *b, int poll_ms, int stable_polls, int long_ms);
+// Call every poll_ms with the raw pin level.
+tuning_btn_event_t tuning_btn_update(tuning_btn_t *b, int raw_level);
+
+// Operating modes, and the FT8/FT4 dial frequencies (USB) per band.
+typedef enum { RADIO_SSB, RADIO_FT8, RADIO_FT4, RADIO_N_MODES } radio_mode_t;
+
+const char *radio_mode_name(radio_mode_t m);
+// Number of dial frequencies for m (0 for SSB) and the i-th, ascending.
+int radio_dial_count(radio_mode_t m);
+uint32_t radio_dial_hz(radio_mode_t m, int i);
+// Index of the dial frequency nearest hz.
+int radio_dial_nearest(radio_mode_t m, uint32_t hz);
+// Move `detents` dial frequencies from the one nearest hz, stopping at the
+// ends; returns the new frequency.
+uint32_t radio_dial_hop(radio_mode_t m, uint32_t hz, int32_t detents);
