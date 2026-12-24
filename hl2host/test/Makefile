@@ -38,8 +38,8 @@ libft8_host.a: $(FT8LIB_SRC) $(FT8LIB_HDR)
 	cd .ft8obj && $(CC) $(LIBCFLAGS) -I../$(FT8LIB) -c $(addprefix ../,$(FT8LIB_SRC))
 	$(AR) rcs $@ .ft8obj/*.o
 
-FTX_SRC = ../main/ftx_rx.c ../main/ftx_demod.c ../main/ftx_osd.c ../main/ftx_subtract.c ../main/ftx_slot.c ../main/ftx_ldpc.c ../main/ssb_rx.c ../main/fir_design.c
-FTX_HDR = ../main/ftx_rx.h ../main/ftx_demod.h ../main/ftx_osd.h ../main/ftx_subtract.h ../main/ftx_slot.h ../main/ssb_rx.h ../main/fir_design.h ../main/dsp_dot.h ftx_synth.h
+FTX_SRC = ../main/ftx_log.c ../main/ftx_rx.c ../main/ftx_demod.c ../main/ftx_osd.c ../main/ftx_subtract.c ../main/ftx_slot.c ../main/ftx_ldpc.c ../main/ssb_rx.c ../main/fir_design.c
+FTX_HDR = ../main/ftx_log.h ../main/ftx_rx.h ../main/ftx_demod.h ../main/ftx_osd.h ../main/ftx_subtract.h ../main/ftx_slot.h ../main/ssb_rx.h ../main/fir_design.h ../main/dsp_dot.h ftx_synth.h
 ref_ldpc.o: $(FT8LIB)/ft8/ldpc.c
 	$(CC) $(LIBCFLAGS) -I$(FT8LIB) -Dbp_decode=ref_bp_decode -Dldpc_decode=ref_ldpc_decode -c -o $@ $<
 

@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "ftx_demod.h"
+#include "ftx_log.h"
 #include "ftx_rx.h"
 #include "ftx_slot.h"
 #include "ftx_subtract.h"
@@ -249,6 +250,67 @@ static void test_ap(void)
     CHECK(false_decodes == 0, "a priori: %d false decodes in 30 slots of noise", false_decodes);
     CHECK(with_ap >= without + 6, "a priori: weak reply %d/16, without %d/16", with_ap, without);
     CHECK(flagged >= with_ap - without, "a priori: %d marked", flagged);
+}
+
+// ---- Decode log (the web page's JSON) ---------------------------------------
+
+static int count_str(const char *s, const char *sub)
+{
+    int n = 0;
+    for (const char *p = strstr(s, sub); p; p = strstr(p + 1, sub)) {
+        n++;
+    }
+    return n;
+}
+
+static void test_log(void)
+{
+    static ftx_log_entry_t store[8];
+    ftx_log_t log;
+    ftx_log_init(&log, store, 8);
+    static char buf[4096];
+    int n = ftx_log_json(&log, 0, buf, sizeof(buf));
+    CHECK(n > 0 && strcmp(buf, "{\"decodes\":[],\"last\":0,\"more\":false}") == 0, "log: empty: %s", buf);
+
+    ftx_decode_t d = {.snr_db = -12.4f, .dt_s = 0.23f, .freq_hz = 1234.4f, .ap = true};
+    snprintf(d.text, sizeof(d.text), "CQ K1ABC FN42");
+    ftx_log_add(&log, 1797000000, FTX_FT8, 14074000, &d);
+    n = ftx_log_json(&log, 0, buf, sizeof(buf));
+    CHECK(strstr(buf, "{\"seq\":1,\"t\":1797000000,\"proto\":\"FT8\",\"dial\":14074000,\"snr\":-12,\"dt\":0.2,"
+                      "\"freq\":1234,\"ap\":true,\"text\":\"CQ K1ABC FN42\"}") != NULL,
+          "log: one entry: %s", buf);
+    CHECK(strstr(buf, "\"last\":1,") != NULL, "log: last: %s", buf);
+
+    // Quotes and backslashes (free text can hold neither, but the JSON
+    // must survive anything).
+    snprintf(d.text, sizeof(d.text), "A\"B\\C");
+    ftx_log_add(&log, 1797000000, FTX_FT4, 14080000, &d);
+    ftx_log_json(&log, 1, buf, sizeof(buf));
+    CHECK(strstr(buf, "\"text\":\"A\\\"B\\\\C\"") != NULL && strstr(buf, "\"proto\":\"FT4\"") != NULL,
+          "log: escaping: %s", buf);
+    CHECK(count_str(buf, "\"seq\"") == 1, "log: since 1 gives only entry 2: %s", buf);
+
+    // Wrap: 20 entries in a ring of 8 keep 13..20.
+    snprintf(d.text, sizeof(d.text), "K1ABC W9XYZ -15");
+    for (int i = 3; i <= 20; i++) {
+        ftx_log_add(&log, 1797000015, FTX_FT8, 14074000, &d);
+    }
+    ftx_log_json(&log, 0, buf, sizeof(buf));
+    CHECK(count_str(buf, "\"seq\"") == 8 && strstr(buf, "{\"seq\":13,") && strstr(buf, "\"last\":20,"),
+          "log: wrap: %s", buf);
+
+    // Too little room: some entries, "more", and "last" where it stopped.
+    n = ftx_log_json(&log, 0, buf, 400);
+    CHECK(n > 0 && n < 400 && strstr(buf, "\"more\":true") != NULL, "log: partial: %s", buf);
+    int got = count_str(buf, "\"seq\"");
+    char want[32];
+    snprintf(want, sizeof(want), "\"last\":%d,", 12 + got);
+    CHECK(got >= 1 && got < 8 && strstr(buf, want) != NULL, "log: partial last (%d entries): %s", got, buf);
+
+    // A page that saw more than the board has (the board restarted).
+    ftx_log_json(&log, 500, buf, sizeof(buf));
+    CHECK(strstr(buf, "\"decodes\":[]") && strstr(buf, "\"last\":20,"), "log: since > newest: %s", buf);
+    CHECK(ftx_log_json(&log, 0, buf, 20) == -1, "log: tiny buffer");
 }
 
 // ---- Slot capture -----------------------------------------------------------
@@ -659,6 +721,7 @@ int main(void)
     test_noise_only(rx);
     test_deep(rx);
     test_ap();
+    test_log();
     ftx_rx_free(rx);
     if (failures) {
         fprintf(stderr, "%d failure(s)\n", failures);

@@ -15,6 +15,8 @@
 #include "freertos/idf_additions.h"
 #include "freertos/message_buffer.h"
 #include "freertos/task.h"
+#include "freertos/semphr.h"
+#include "ftx_log.h"
 #include "ftx_rx.h"
 #include "ftx_slot.h"
 #include "sdkconfig.h"
@@ -63,6 +65,13 @@ static radio_mode_t s_cur_mode = RADIO_SSB; // capture task only
 // released.
 static ftx_proto_t s_handed_proto;
 static int64_t s_handed_at_us;
+static uint32_t s_handed_dial_hz;
+static uint32_t (*s_get_dial_hz)(void);
+
+// The recent decodes, for the web page (ftx_json).
+#define LOG_ENTRIES 1000
+static ftx_log_t s_log;
+static SemaphoreHandle_t s_log_lock;
 // Radio task only.
 static chunk_t s_stage;
 static int s_stage_n;
@@ -144,6 +153,7 @@ static void capture_task(void *arg)
             feed_stream(w0, s_slot.capture_n);
             s_handed_proto = proto;
             s_handed_at_us = wall_us();
+            s_handed_dial_hz = s_get_dial_hz ? s_get_dial_hz() : 0;
             xTaskNotifyGive(s_decode);
         }
         if (!s_slot.idle) {
@@ -167,6 +177,8 @@ typedef struct {
     struct tm tm;      // slot start, UTC
     int64_t start_us;  // slot start, wall clock
     int first_ms;      // pass 1's decodes shown, ms after the slot start
+    ftx_proto_t proto;
+    uint32_t dial_hz;
 } slot_ctx_t;
 
 static void show(const slot_ctx_t *sc, const ftx_decode_t *out, int n)
@@ -209,6 +221,13 @@ static void on_pass(void *ctx, int pass, const ftx_decode_t *out, int first_new,
     if (n_out > first_new || pass == 1) {
         show(sc, out, n_out);
     }
+    if (n_out > first_new) {
+        xSemaphoreTake(s_log_lock, portMAX_DELAY);
+        for (int i = first_new; i < n_out; i++) {
+            ftx_log_add(&s_log, sc->start_us / 1000000, sc->proto, sc->dial_hz, &out[i]);
+        }
+        xSemaphoreGive(s_log_lock);
+    }
 }
 
 static void decode_task(void *arg)
@@ -224,7 +243,7 @@ static void decode_task(void *arg)
         }
         const ftx_proto_t proto = s_handed_proto;
         const int handover_lag_ms = (int)((wall_us() - s_handed_at_us) / 1000);
-        slot_ctx_t sc = {0};
+        slot_ctx_t sc = {.proto = proto, .dial_hz = s_handed_dial_hz};
         sc.start_us = slot * (int64_t)(ftx_slot_seconds(proto) * 1e6 + 0.5);
         time_t start = (time_t)(sc.start_us / 1000000);
         gmtime_r(&start, &sc.tm);
@@ -261,8 +280,20 @@ static BaseType_t start_task(TaskFunction_t fn, const char *name, UBaseType_t pr
     return ok;
 }
 
-esp_err_t ftx_start(void)
+int ftx_json(uint32_t since, char *buf, int cap)
 {
+    if (!s_log_lock) {
+        return -1;
+    }
+    xSemaphoreTake(s_log_lock, portMAX_DELAY);
+    int n = ftx_log_json(&s_log, since, buf, cap);
+    xSemaphoreGive(s_log_lock);
+    return n;
+}
+
+esp_err_t ftx_start(uint32_t (*get_dial_hz)(void))
+{
+    s_get_dial_hz = get_dial_hz;
     // The tasks first: each stack wants one 32 KB block of internal RAM,
     // and the decoder's smaller buffers would otherwise split the large
     // blocks. They wait for audio or a notification, so it is safe to start
@@ -285,10 +316,13 @@ esp_err_t ftx_start(void)
     s_stream[1] = ftx_stream_create(RATE);
     s_dec = malloc(sizeof(ftx_decode_t) * FTX_MAX_DECODES);
     heap_caps_malloc_extmem_enable(CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL);
-    if (!b0 || !b1 || !s_rx || !s_stream[0] || !s_stream[1] || !s_dec) {
+    ftx_log_entry_t *log_store = heap_caps_malloc(sizeof(ftx_log_entry_t) * LOG_ENTRIES, MALLOC_CAP_SPIRAM);
+    s_log_lock = xSemaphoreCreateMutex();
+    if (!b0 || !b1 || !s_rx || !s_stream[0] || !s_stream[1] || !s_dec || !log_store || !s_log_lock) {
         ESP_LOGE(TAG, "out of memory");
         return ESP_ERR_NO_MEM; // the tasks stay parked: nothing feeds them
     }
+    ftx_log_init(&s_log, log_store, LOG_ENTRIES);
     s_stream_slot[0] = s_stream_slot[1] = INT64_MIN;
     ftx_rx_set_yield(s_rx, decode_yield);
     ftx_slot_init(&s_slot, b0, b1, (int)cap, RATE);

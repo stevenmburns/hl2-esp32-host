@@ -7,6 +7,7 @@
 #include "encoder.h"
 #include "ftx_board_bench.h"
 #include "ftx_task.h"
+#include "web.h"
 #include "esp_timer.h"
 #include "resamp.h"
 #include "ssb_rx.h"
@@ -57,6 +58,8 @@ static radio_mode_t get_mode(void)
     taskEXIT_CRITICAL(&s_tune_mux);
     return m;
 }
+
+static const char *get_mode_name(void) { return radio_mode_name(get_mode()); }
 
 static uint32_t get_freq_hz(void)
 {
@@ -231,7 +234,7 @@ void app_main(void)
     if (!s_audio_ok) {
         ESP_LOGE(TAG, "audio output init failed; continuing without it");
     }
-    if (ftx_start() != ESP_OK) {
+    if (ftx_start(get_freq_hz) != ESP_OK) {
         ESP_LOGE(TAG, "FT8/FT4 decoder init failed; continuing without it");
     }
     ftx_set_mode(s_mode);
@@ -261,6 +264,10 @@ static void radio_task(void *arg)
         esp_restart();
     }
     uint32_t subnet_bcast = link.ip | ~link.netmask;
+    const web_cfg_t web = {.get_dial_hz = get_freq_hz, .get_mode = get_mode_name};
+    if (web_start(&web) != ESP_OK) {
+        ESP_LOGE(TAG, "web page not available");
+    }
     if (timesync_start() != ESP_OK) {
         ESP_LOGE(TAG, "SNTP did not start; FT8/FT4 will not decode");
     }

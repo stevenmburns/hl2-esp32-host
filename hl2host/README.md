@@ -67,7 +67,19 @@ A long press on the knob (0.6 s) steps SSB -> FT8 -> FT4 -> SSB.
   passband. About a second after each slot ends the display shows the slot
   time, the number of decodes and the two strongest; later decode passes
   add to it over the next ~10 s. Every decode is logged on the serial
-  console in WSJT-X's format.
+  console in WSJT-X's format, and listed on the web page (below).
+
+**Web page.** Every decode is also listed on the board's web page, at
+`http://hl2host.local/` (mDNS; or the board's IP address, logged on the
+console at start-up), like WSJT-X's Band Activity window: UTC, SNR, DT,
+audio frequency and message, slot by slot, newest at the bottom. CQs are
+green; an "a" marks a decode made with the callsigns of a QSO heard in the
+last few slots. A filter box (e.g. a callsign), "CQ only", and a "Watch"
+box that highlights messages with your call (remembered by the browser).
+The board keeps the last 1000 decodes, so a page opened later shows the
+recent past. The page (`main/web/index.html`, built into the firmware) polls
+`/api/decodes?since=N` (`main/web.c`, `main/ftx_log.c`) every 1.5 s; it
+needs no internet connection.
 
 Decoding needs the clock within about a second of UTC: the board sets it by
 SNTP (`pool.ntp.org`; change it in `idf.py menuconfig` -> HL2 host
@@ -164,6 +176,14 @@ frequency (convert 12 kHz WAVs of one slot each with `test/ftx_mkiq`):
 make -C test ftx_mkiq
 test/ftx_mkiq rec.iq /path/to/ft8_lib/test/wav/*.wav
 python3 tools/fake_hl2.py --iq-slots rec.iq --iq-freq 14074000
+```
+
+To work on the web page without the board, `tools/web_preview.py` serves
+it on the laptop with the board's API, replaying decode files in WSJT-X's
+format (one per slot, as `jt9` writes them) one slot per 15 s:
+
+```
+python3 -I tools/web_preview.py DIR [--ft4] [--port 8080]   # then http://localhost:8080/
 ```
 
 ## Tests
