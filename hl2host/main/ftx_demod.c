@@ -46,7 +46,9 @@ static int64_t prof_now(void)
         ftx_demod_prof.field += prof_n - prof_t;                                                                      \
         prof_t = prof_n;                                                                                              \
     } while (0)
+#define PROF_COUNT(field) (ftx_demod_prof.field++)
 #else
+#define PROF_COUNT(field) (void)0
 #define PROF_BEGIN() (void)0
 #define PROF_MARK(field) (void)0
 #endif
@@ -74,7 +76,13 @@ struct ftx_demod {
     kiss_fft_cpx *bb_f, *bb;
     acc_t *pre_re, *pre_im; // prefix sums, MAX_TONES x span
     int span_cap;
+    // The alignment search's working set, in internal RAM on the board:
+    // the baseband around the sync symbols, and one tone's prefix sums.
+    kiss_fft_cpx *seg_bb; // SEG_CAP
+    acc_t *seg_re, *seg_im; // SEG_CAP + 1
 };
+
+#define SEG_CAP 1100 // FT8: 3 x (7 x 40 + 61); FT4: 4 x (4 x 12 + 15)
 
 typedef struct {
     int n_tones, nn, sps;
@@ -123,6 +131,21 @@ static void layout(layout_t *L, ftx_proto_t proto, float bb_rate)
     L->sps = (int)lroundf(L->symbol_s * bb_rate);
 }
 
+// Small buffers the search works in: internal RAM on the board (malloc
+// would put them in PSRAM, several times slower to read).
+#ifdef ESP_PLATFORM
+#include "esp_heap_caps.h"
+static void *fast_alloc(size_t n)
+{
+    void *p = heap_caps_malloc(n, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    return p ? p : malloc(n);
+}
+static void fast_free(void *p) { heap_caps_free(p); }
+#else
+static void *fast_alloc(size_t n) { return malloc(n); }
+static void fast_free(void *p) { free(p); }
+#endif
+
 ftx_demod_t *ftx_demod_create(int sample_rate, float max_s)
 {
     ftx_demod_t *d = calloc(1, sizeof(*d));
@@ -153,7 +176,11 @@ ftx_demod_t *ftx_demod_create(int sample_rate, float max_s)
     d->span_cap = NB + 1;
     d->pre_re = malloc(sizeof(acc_t) * MAX_TONES * (size_t)d->span_cap);
     d->pre_im = malloc(sizeof(acc_t) * MAX_TONES * (size_t)d->span_cap);
-    if (!d->fwd || !d->inv || !d->time || !d->spec || !d->bb_f || !d->bb || !d->pre_re || !d->pre_im) {
+    d->seg_bb = fast_alloc(sizeof(kiss_fft_cpx) * SEG_CAP);
+    d->seg_re = fast_alloc(sizeof(acc_t) * (SEG_CAP + 1));
+    d->seg_im = fast_alloc(sizeof(acc_t) * (SEG_CAP + 1));
+    if (!d->fwd || !d->inv || !d->time || !d->spec || !d->bb_f || !d->bb || !d->pre_re || !d->pre_im || !d->seg_bb ||
+        !d->seg_re || !d->seg_im) {
         ftx_demod_free(d);
         return NULL;
     }
@@ -174,6 +201,9 @@ void ftx_demod_free(ftx_demod_t *d)
     free(d->bb);
     free(d->pre_re);
     free(d->pre_im);
+    fast_free(d->seg_bb);
+    fast_free(d->seg_re);
+    fast_free(d->seg_im);
     free(d);
 }
 
@@ -187,6 +217,7 @@ void ftx_demod_load(ftx_demod_t *d, const float *audio, int n)
     memset(d->time + n, 0, sizeof(float) * (size_t)(d->nfft - n));
     kiss_fftr(d->fwd, d->time, d->spec);
     PROF_MARK(load_us);
+    PROF_COUNT(loads);
 }
 
 // The band around fc_hz, at the baseband rate; returns the exact centre
@@ -281,6 +312,176 @@ static void pack_bits(const uint8_t *bits, int n, uint8_t *packed)
     }
 }
 
+// The search for the best alignment: the frequency offset df and start
+// sample p with the most sync-tone energy, as a share of all tones'
+// energy in the sync symbols.
+
+static int s_search_full; // experimental: 1 searches every step, as at first
+void ftx_demod_set_search(int full) { s_search_full = full; }
+
+// Every df step and every sample: the reference.
+static void search_full(ftx_demod_t *d, const layout_t *L, float df_c, float df_max, float df_step, int p0,
+                        int p_range, int q0, int span, float *best_df, int *best_p)
+{
+    acc_t best = -1;
+    for (float df = df_c - df_max; df <= df_c + df_max + 1e-4f; df += df_step) {
+        prefix(d, L, df, q0, span);
+        for (int p = p0 - p_range; p <= p0 + p_range; p++) {
+            acc_t sync = 0, all = 0;
+            for (int s = 0; s < L->nn; s++) {
+                if (!L->is_sync[s]) {
+                    continue;
+                }
+                int a = p - q0 + s * L->sps, b = a + L->sps;
+                for (int k = 0; k < L->n_tones; k++) {
+                    all += tone_pow(d, k, a, b);
+                }
+                sync += tone_pow(d, L->sync_tone[s], a, b);
+            }
+            acc_t score = all > 0 ? sync / all : 0;
+            if (score > best) {
+                best = score, *best_df = df, *best_p = p;
+            }
+        }
+    }
+}
+
+// Runs of consecutive sync symbols (FT8: 3 of 7, FT4: 4 of 4), and where
+// each one's samples sit in seg_bb for start samples [p_lo, p_hi].
+typedef struct {
+    int n;
+    int sym[4], len[4]; // first symbol, symbols
+    int q[4], off[4], cnt[4]; // first sample, offset in seg_bb, samples
+} segs_t;
+
+static bool segs_load(ftx_demod_t *d, const layout_t *L, int p_lo, int p_hi, segs_t *S)
+{
+    S->n = 0;
+    int off = 0;
+    for (int s = 0; s < L->nn; s++) {
+        if (!L->is_sync[s] || (s > 0 && L->is_sync[s - 1])) {
+            continue;
+        }
+        int len = 0;
+        while (s + len < L->nn && L->is_sync[s + len]) {
+            len++;
+        }
+        if (S->n == 4) {
+            return false;
+        }
+        int j = S->n++;
+        S->sym[j] = s, S->len[j] = len;
+        S->q[j] = p_lo + s * L->sps;
+        S->cnt[j] = (p_hi - p_lo) + len * L->sps;
+        S->off[j] = off;
+        if (off + S->cnt[j] > SEG_CAP) {
+            return false;
+        }
+        for (int i = 0; i < S->cnt[j]; i++) {
+            int q = S->q[j] + i;
+            kiss_fft_cpx z = {0.0f, 0.0f};
+            if (q >= 0 && q < NB) {
+                z = d->bb[q];
+            }
+            d->seg_bb[off + i] = z;
+        }
+        off += S->cnt[j];
+    }
+    return true;
+}
+
+// Scores at df for p = p_lo, p_lo + step, ... <= p_hi (n_p of them),
+// added into sync[] and all[] (zeroed by the caller).
+static void seg_scores(ftx_demod_t *d, const layout_t *L, const segs_t *S, int p_base, float df, int p_lo,
+                       int step, int n_p, acc_t *sync, acc_t *all)
+{
+    acc_t *pr = d->seg_re, *pi = d->seg_im;
+    for (int k = 0; k < L->n_tones; k++) {
+        double w = 2.0 * M_PI * (((double)k - (L->n_tones - 1) / 2.0) * L->spacing + df) / d->bb_rate;
+        const acc_t sr = (acc_t)cos(w), si = (acc_t)-sin(w);
+        for (int j = 0; j < S->n; j++) {
+            // Prefix sums of this run's samples times exp(-j w q); the
+            // phase at its start does not matter for energies.
+            const kiss_fft_cpx *z = d->seg_bb + S->off[j];
+            acc_t cr = 1, ci = 0, ar = 0, ai = 0;
+            pr[0] = pi[0] = 0;
+            for (int i = 0; i < S->cnt[j]; i++) {
+                ar += z[i].r * cr - z[i].i * ci;
+                ai += z[i].r * ci + z[i].i * cr;
+                pr[i + 1] = ar;
+                pi[i + 1] = ai;
+                acc_t t = cr * sr - ci * si;
+                ci = cr * si + ci * sr;
+                cr = t;
+                if ((i & 63) == 63) {
+                    acc_t g = (acc_t)1.5 - (acc_t)0.5 * (cr * cr + ci * ci);
+                    cr *= g, ci *= g;
+                }
+            }
+            for (int ip = 0; ip < n_p; ip++) {
+                int a0 = p_lo + ip * step - p_base; // into this run's samples
+                for (int m = 0; m < S->len[j]; m++) {
+                    int a = a0 + m * L->sps, b = a + L->sps;
+                    acc_t re = pr[b] - pr[a], im = pi[b] - pi[a];
+                    acc_t e = re * re + im * im;
+                    all[ip] += e;
+                    if (L->sync_tone[S->sym[j] + m] == k) {
+                        sync[ip] += e;
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Coarse to fine: df in steps of a fifth of the tone spacing and every
+// other sample, then around the best of those (to just past halfway to
+// the next coarse step), steps of a 25th and every sample.
+static void search_fast(ftx_demod_t *d, const layout_t *L, float df_c, float df_max, int p0, int p_range,
+                        float *best_df, int *best_p)
+{
+    segs_t S;
+    const int p_lo = p0 - p_range, p_hi = p0 + p_range;
+    if (!segs_load(d, L, p_lo, p_hi, &S)) {
+        return;
+    }
+    acc_t sync[64], all[64];
+    acc_t best = -1;
+    const float coarse = L->spacing / 5.0f, fine = L->spacing / 25.0f;
+    const int n_coarse = (int)floorf(df_max / coarse + 1e-4f);
+    for (int c = -n_coarse; c <= n_coarse; c++) {
+        float df = df_c + c * coarse;
+        int n_p = (p_hi - p_lo) / 2 + 1;
+        if (n_p > 64) {
+            return;
+        }
+        memset(sync, 0, sizeof(sync[0]) * (size_t)n_p);
+        memset(all, 0, sizeof(all[0]) * (size_t)n_p);
+        seg_scores(d, L, &S, p_lo, df, p_lo, 2, n_p, sync, all);
+        for (int ip = 0; ip < n_p; ip++) {
+            acc_t score = all[ip] > 0 ? sync[ip] / all[ip] : 0;
+            if (score > best) {
+                best = score, *best_df = df, *best_p = p_lo + 2 * ip;
+            }
+        }
+    }
+    const float df1 = *best_df;
+    const int pa = *best_p - 2 < p_lo ? p_lo : *best_p - 2, pb = *best_p + 2 > p_hi ? p_hi : *best_p + 2;
+    for (int f = -3; f <= 3; f++) {
+        float df = df1 + f * fine;
+        int n_p = pb - pa + 1;
+        memset(sync, 0, sizeof(sync[0]) * (size_t)n_p);
+        memset(all, 0, sizeof(all[0]) * (size_t)n_p);
+        seg_scores(d, L, &S, p_lo, df, pa, 1, n_p, sync, all);
+        for (int ip = 0; ip < n_p; ip++) {
+            acc_t score = all[ip] > 0 ? sync[ip] / all[ip] : 0;
+            if (score > best) {
+                best = score, *best_df = df, *best_p = pa + ip;
+            }
+        }
+    }
+}
+
 // The candidate's bit likelihoods, at its best alignment (written to
 // *f0_out, *t0_out). False if it cannot be demodulated.
 static bool demod_llr(ftx_demod_t *d, ftx_proto_t proto, float f0_hz, float t0_s, float log174[FTX_LDPC_N],
@@ -292,6 +493,7 @@ static bool demod_llr(ftx_demod_t *d, ftx_proto_t proto, float f0_hz, float t0_s
     PROF_BEGIN();
     const float fc = baseband(d, f0_hz + half_bw, half_bw + L.spacing * 1.5f, half_bw + L.spacing * 3.5f);
     PROF_MARK(baseband_us);
+    PROF_COUNT(calls);
     // f0 of the band's centre bin; df below is relative to it.
     const float f0c = fc - half_bw;
     const float df_max = 0.4f * L.spacing, df_step = L.spacing / 25.0f;
@@ -305,30 +507,11 @@ static bool demod_llr(ftx_demod_t *d, ftx_proto_t proto, float f0_hz, float t0_s
 
     float best_df = 0.0f;
     int best_p = p0;
-    acc_t best = -1;
-    for (float df = (f0_hz - f0c) - df_max; df <= (f0_hz - f0c) + df_max + 1e-4f; df += df_step) {
-        prefix(d, &L, df, q0, span);
-        for (int p = p0 - p_range; p <= p0 + p_range; p++) {
-            acc_t sync = 0, all = 0;
-            for (int s = 0; s < L.nn; s++) {
-                if (!L.is_sync[s]) {
-                    continue;
-                }
-                int a = p - q0 + s * L.sps, b = a + L.sps;
-                acc_t tot = 0;
-                for (int k = 0; k < L.n_tones; k++) {
-                    tot += tone_pow(d, k, a, b);
-                }
-                sync += tone_pow(d, L.sync_tone[s], a, b);
-                all += tot;
-            }
-            acc_t score = all > 0 ? sync / all : 0;
-            if (score > best) {
-                best = score, best_df = df, best_p = p;
-            }
-        }
+    if (s_search_full) {
+        search_full(d, &L, f0_hz - f0c, df_max, df_step, p0, p_range, q0, span, &best_df, &best_p);
+    } else {
+        search_fast(d, &L, f0_hz - f0c, df_max, p0, p_range, &best_df, &best_p);
     }
-
     PROF_MARK(search_us);
     // Demodulate at the best alignment.
     prefix(d, &L, best_df, q0, span);
@@ -424,6 +607,7 @@ static bool decode_llr(ftx_proto_t proto, const float log174[FTX_LDPC_N], int ld
     PROF_BEGIN();
     bp_decode((float *)log174, ldpc_iterations, plain, &errors);
     PROF_MARK(bp_us);
+    PROF_COUNT(bp_runs);
     if (ldpc_errors) {
         *ldpc_errors = errors;
     }
@@ -433,6 +617,7 @@ static bool decode_llr(ftx_proto_t proto, const float log174[FTX_LDPC_N], int ld
         }
         float dist = ftx_osd_decode(log174, s_osd_depth, s_osd_pairs, plain);
         PROF_MARK(osd_us);
+        PROF_COUNT(osd_runs);
         if (dist > max_dist * total) {
             return false;
         }

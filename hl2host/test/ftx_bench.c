@@ -217,6 +217,9 @@ static int recordings(const char *dir, double min_recall, const char *iq_path)
         ftx_rx_set_ap(rx, true);
         ftx_demod_set_ap((float)atof(getenv("FTX_BENCH_AP")));
     }
+    if (getenv("FTX_BENCH_SEARCH")) {
+        ftx_demod_set_search(atoi(getenv("FTX_BENCH_SEARCH")));
+    }
     if (getenv("FTX_BENCH_PASSES")) {
         ftx_rx_set_passes(rx, atoi(getenv("FTX_BENCH_PASSES")));
     }
@@ -313,6 +316,13 @@ static int recordings(const char *dir, double min_recall, const char *iq_path)
     ftx_rx_free(rx);
     double recall = total ? 100.0 * found / total : 0.0;
     printf("\n%d recordings: WSJT-X %d, ours %d (recall %.1f%%), extra %d\n", files, total, found, recall, extra);
+#ifdef FTX_DEMOD_PROFILE
+    {
+        const ftx_demod_prof_t *p = &ftx_demod_prof;
+        printf("demod per slot: %.1f loads, %.1f calls, %.1f BP, %.1f OSD runs\n", (double)p->loads / files,
+               (double)p->calls / files, (double)p->bp_runs / files, (double)p->osd_runs / files);
+    }
+#endif
     if (ap_hit || ap_extra) {
         printf("a priori: %d decodes WSJT-X also has, %d it has not\n", ap_hit, ap_extra);
     }

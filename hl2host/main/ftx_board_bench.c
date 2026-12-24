@@ -89,9 +89,12 @@ static void bench_task(void *arg)
     int err;
     // Candidates are off the signal by up to half a bin and half a step.
     const float df = 1.3f, dt = 0.03f;
-    for (int osd = 0; osd < 2; osd++) {
+    for (int run = 0; run < 3; run++) {
+        // Full search with BP, then coarse-to-fine with BP and with OSD.
+        const int osd = run == 2;
+        ftx_demod_set_search(run == 0);
         ftx_demod_set_osd(osd ? 2 : 0, 20, 1.0f);
-        const char *mode = osd ? "BP + OSD" : "BP only";
+        const char *mode = run == 0 ? "full search, BP" : osd ? "BP + OSD" : "BP only";
         for (int pass = 0; pass < 3; pass++) {
             memset(&ftx_demod_prof, 0, sizeof(ftx_demod_prof));
             int calls = 0, ok = 0;
