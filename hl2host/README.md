@@ -57,6 +57,25 @@ Options in `idf.py menuconfig` -> HL2 host hardware -> Tuning encoder: pins,
 "Reverse direction" if clockwise tunes down, and counts per detent (use 2 if
 one click moves two steps).
 
+## Volume, RF gain and band encoders
+
+Three more encoders, wired the same way as the tuning one (A, B, switch;
+common and the other switch pin to ground):
+
+| Knob | Turn | Push | A | B | SW |
+|---|---|---|---|---|---|
+| Volume | 2 dB per detent, 0 to -60 dB | mute / unmute | 1 | 2 | 7 |
+| RF gain | HL2 receive gain, 2 dB per detent, -12 to +48 dB | back to the default (+20 dB) | 8 | 13 | 15 |
+| Band | 160, 80, 40, 30, 20, 17, 15, 12, 10 m | (reserved) | 16 | 17 | 18 |
+
+The new value shows briefly on the top line of the display; "MUTE" stays
+there while muted. In SSB each band remembers the last frequency tuned in
+it (the first visit lands on a phone frequency); in FT8/FT4 the band knob
+steps the dial frequencies like the tuning knob. Volume comes after the
+AGC and does not reach the decoder; RF gain does, so set it where the band
+noise just lifts the S-meter. Each knob can be turned off or moved in
+menuconfig -> HL2 host hardware, along with the power-up gain and volume.
+
 ## Modes: SSB, FT8, FT4
 
 A long press on the knob (0.6 s) steps SSB -> FT8 -> FT4 -> SSB.

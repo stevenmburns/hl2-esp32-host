@@ -68,3 +68,26 @@ int radio_dial_nearest(radio_mode_t m, uint32_t hz);
 // Move `detents` dial frequencies from the one nearest hz, stopping at the
 // ends; returns the new frequency.
 uint32_t radio_dial_hop(radio_mode_t m, uint32_t hz, int32_t detents);
+
+// Amateur bands for the band knob (no 60 m: it is channelised and USB,
+// unlike the rest of the low bands). Each band remembers the last frequency
+// tuned in it; the first visit lands on a typical SSB frequency.
+#define RADIO_N_BANDS 9
+
+typedef struct {
+    uint32_t hz[RADIO_N_BANDS];
+} band_mem_t;
+
+const char *radio_band_name(int i); // "160m" .. "10m"
+// Index of the band containing hz, or -1 outside every band.
+int radio_band_of(uint32_t hz);
+void band_mem_init(band_mem_t *m);
+// Remember hz as the last frequency of its band (ignored outside the bands).
+void band_mem_note(band_mem_t *m, uint32_t hz);
+// Move `detents` bands from the one containing hz (from outside the bands,
+// the first band in the direction of travel counts as one), stopping at the
+// ends; returns the remembered frequency there.
+uint32_t band_mem_hop(const band_mem_t *m, uint32_t hz, int32_t detents);
+
+// Add detents * step to v and clamp to [lo, hi]: for volume and gain knobs.
+int tuning_knob(int v, int32_t detents, int step, int lo, int hi);

@@ -1,7 +1,8 @@
-// Rotary encoder with push switch (EC11 or a KY-040 style module), read
-// with the PCNT quadrature counter and a polled, debounced button.
+// Rotary encoders with push switches (EC11 or KY-040 style modules), each
+// read with its own PCNT quadrature counter and a polled, debounced button.
 #pragma once
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #include "esp_err.h"
@@ -12,8 +13,19 @@ typedef struct {
     void (*on_long)(void);  // held ENCODER_LONG_MS, while still held
 } encoder_cb_t;
 
-#define ENCODER_LONG_MS 600
+typedef struct {
+    int pin_a, pin_b, pin_sw; // pin_sw < 0: no switch
+    bool reverse;             // swap A and B
+    const char *name;         // for the log
+} encoder_pins_t;
 
-// Pins and counts per detent come from menuconfig. Starts a polling task on
-// core 0; the callbacks run on it.
-esp_err_t encoder_start(const encoder_cb_t *cb);
+#define ENCODER_LONG_MS 600
+#define ENCODER_MAX 4 // the ESP32-S3 has four PCNT units
+
+// Register an encoder (before encoder_start). Counts per detent come from
+// menuconfig and apply to all of them.
+esp_err_t encoder_add(const encoder_pins_t *pins, const encoder_cb_t *cb);
+
+// Start one polling task on core 0 for every encoder added; the callbacks
+// run on it, so they never run concurrently with each other.
+esp_err_t encoder_start(void);

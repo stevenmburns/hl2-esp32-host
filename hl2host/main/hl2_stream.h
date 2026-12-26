@@ -14,6 +14,7 @@ typedef struct {
 
 typedef struct {
     uint32_t (*get_freq_hz)(void); // RX1 and TX frequency; polled, safe to change any time
+    int (*get_lna_db)(void);       // HL2 receive gain, dB; polled like the frequency
     hl2_rate_t rate;
     void (*on_streaming)(void);                         // first data arrived (optional)
     void (*on_stats)(const hl2_stream_stats_t *stats);  // once a second (optional)

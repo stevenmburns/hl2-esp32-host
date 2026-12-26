@@ -57,6 +57,12 @@ uint32_t hl2_cc_config(hl2_rate_t rate, int n_rx, bool duplex)
     return ((uint32_t)(rate & 0x3) << 24) | ((uint32_t)(n_rx - 1) << 3) | (duplex ? 1u << 2 : 0);
 }
 
+uint32_t hl2_cc_lna(int gain_db)
+{
+    gain_db = gain_db < HL2_LNA_MIN_DB ? HL2_LNA_MIN_DB : gain_db > HL2_LNA_MAX_DB ? HL2_LNA_MAX_DB : gain_db;
+    return 0x40u | (uint32_t)(gain_db - HL2_LNA_MIN_DB);
+}
+
 void hl2_cc_encode(uint8_t out[5], hl2_cc_t cc, bool mox)
 {
     out[0] = (uint8_t)(((cc.addr & 0x3F) << 1) | (mox ? 1 : 0));

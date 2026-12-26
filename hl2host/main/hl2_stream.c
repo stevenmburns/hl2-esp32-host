@@ -15,6 +15,7 @@ static const char *TAG = "hl2_stream";
 #define LOST_AFTER_MS 2000
 #define N_RX 1
 #define START_RETRY_MS 250 // START is one UDP packet: resend until data flows
+#define N_REGS 4           // registers sent round-robin, two per EP2 packet
 
 static const uint32_t RATE_HZ[] = {48000, 96000, 192000, 384000};
 
@@ -23,7 +24,7 @@ typedef struct {
     struct sockaddr_in dst;
     uint32_t tx_seq;
     int cc_slot;
-    hl2_cc_t regs[3];
+    hl2_cc_t regs[N_REGS];
     uint32_t sent, send_errors;
     int last_errno;
 } link_t;
@@ -34,7 +35,7 @@ static void send_ep2(link_t *l)
     hl2_cc_t two[2];
     for (int i = 0; i < 2; i++) {
         two[i] = l->regs[l->cc_slot];
-        l->cc_slot = (l->cc_slot + 1) % 3;
+        l->cc_slot = (l->cc_slot + 1) % N_REGS;
     }
     hl2_build_ep2(pkt, sizeof(pkt), l->tx_seq++, two, false, NULL);
     if (sendto(l->sock, pkt, sizeof(pkt), 0, (struct sockaddr *)&l->dst, sizeof(l->dst)) < 0) {
@@ -85,6 +86,7 @@ esp_err_t hl2_stream_run(const hl2_radio_t *radio, const hl2_stream_cfg_t *cfg)
     uint32_t freq_hz = cfg->get_freq_hz();
     l.regs[1] = (hl2_cc_t){HL2_REG_RX1_FREQ, freq_hz};
     l.regs[2] = (hl2_cc_t){HL2_REG_TX_FREQ, freq_hz};
+    l.regs[3] = (hl2_cc_t){HL2_REG_LNA, hl2_cc_lna(cfg->get_lna_db())};
     uint32_t rate_hz = RATE_HZ[cfg->rate];
     // One EP2 per EP6 at 48 kHz; at higher RX rates EP6 arrives faster than
     // the radio consumes 48 kHz TX samples, so send proportionally fewer.
@@ -99,7 +101,7 @@ esp_err_t hl2_stream_run(const hl2_radio_t *radio, const hl2_stream_cfg_t *cfg)
     setsockopt(l.sock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
 
     // Configure first (a full round of registers), then start.
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < N_REGS; i++) {
         send_ep2(&l);
     }
     send_start(&l, true);
@@ -144,10 +146,11 @@ esp_err_t hl2_stream_run(const hl2_radio_t *radio, const hl2_stream_cfg_t *cfg)
                 }
                 if (++ep6_since_ep2 >= ep6_per_ep2) {
                     ep6_since_ep2 = 0;
-                    // The register round-robin carries a new frequency within
-                    // two EP2 packets (about 3 ms).
+                    // The register round-robin carries a new frequency or gain
+                    // within two EP2 packets (about 3 ms).
                     freq_hz = cfg->get_freq_hz();
                     l.regs[1].data = l.regs[2].data = freq_hz;
+                    l.regs[3].data = hl2_cc_lna(cfg->get_lna_db());
                     send_ep2(&l);
                 }
             } else {

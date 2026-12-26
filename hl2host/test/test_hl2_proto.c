@@ -116,7 +116,13 @@ static void test_streaming_packets(void)
     CHECK(hl2_cc_config(HL2_RATE_96K, 4, true) == 0x0100001Cu);
     CHECK(hl2_cc_config(HL2_RATE_48K, 99, false) == (11u << 3)); // clamped to 12
 
+    // Register 0x0A: HL2 gain mode bit 6, gain + 12 in bits 5:0.
+    CHECK(hl2_cc_lna(-12) == 0x40 && hl2_cc_lna(20) == 0x60 && hl2_cc_lna(48) == 0x7C);
+    CHECK(hl2_cc_lna(-40) == 0x40 && hl2_cc_lna(99) == 0x7C);
+
     uint8_t cc[5];
+    hl2_cc_encode(cc, (hl2_cc_t){HL2_REG_LNA, hl2_cc_lna(20)}, false);
+    CHECK(cc[0] == 0x14 && cc[1] == 0 && cc[2] == 0 && cc[3] == 0 && cc[4] == 0x60);
     hl2_cc_encode(cc, (hl2_cc_t){HL2_REG_RX1_FREQ, 14200000}, false);
     CHECK(cc[0] == 0x04 && cc[1] == 0x00 && cc[2] == 0xD8 && cc[3] == 0xAC && cc[4] == 0xC0);
     hl2_cc_encode(cc, (hl2_cc_t){HL2_REG_TX_FREQ, 0}, true);

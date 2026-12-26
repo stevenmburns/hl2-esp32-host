@@ -21,6 +21,7 @@ static const char *TAG = "ui";
 // S-meter arc range, dBFS
 #define METER_MIN_DBFS (-130)
 #define METER_MAX_DBFS (-10)
+#define FLASH_MS 1500
 
 static lv_obj_t *s_freq;
 static lv_obj_t *s_unit;
@@ -177,7 +178,8 @@ esp_err_t ui_init(void)
 
 static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 static struct {
-    bool freq_dirty, link_dirty, stream_dirty, step_dirty, mode_dirty, ftx_dirty;
+    bool freq_dirty, link_dirty, stream_dirty, step_dirty, mode_dirty, ftx_dirty, flash_dirty, muted;
+    char flash[32];
     uint32_t freq_hz, step_hz;
     radio_mode_t mode;
     char status[32], line1[48], line2[48];
@@ -238,6 +240,22 @@ void ui_set_ftx(const char *status, const char *line1, const char *line2)
     taskEXIT_CRITICAL(&s_mux);
 }
 
+void ui_flash(const char *text)
+{
+    taskENTER_CRITICAL(&s_mux);
+    snprintf(s_pending.flash, sizeof(s_pending.flash), "%s", text);
+    s_pending.flash_dirty = true;
+    taskEXIT_CRITICAL(&s_mux);
+}
+
+void ui_set_muted(bool muted)
+{
+    taskENTER_CRITICAL(&s_mux);
+    s_pending.muted = muted;
+    s_pending.link_dirty = true;
+    taskEXIT_CRITICAL(&s_mux);
+}
+
 static void draw_freq(uint32_t hz)
 {
     // 14200000 -> "14.200.000"
@@ -272,7 +290,7 @@ static void draw_mode(radio_mode_t mode)
     }
 }
 
-static void draw_link(ui_link_t link)
+static void draw_link_label(ui_link_t link, bool muted)
 {
     static const char *const text[] = {
         [UI_LINK_WIFI] = "joining WiFi",
@@ -286,8 +304,13 @@ static void draw_link(ui_link_t link)
         [UI_LINK_BUSY] = 0xD04040,
         [UI_LINK_STREAMING] = 0x30C060,
     };
-    lv_label_set_text(s_link, text[link]);
-    lv_obj_set_style_text_color(s_link, lv_color_hex(color[link]), 0);
+    lv_label_set_text_fmt(s_link, "%s%s", text[link], muted ? "  MUTE" : "");
+    lv_obj_set_style_text_color(s_link, lv_color_hex(muted ? 0xD04040 : color[link]), 0);
+}
+
+static void draw_link(ui_link_t link, bool muted)
+{
+    draw_link_label(link, muted);
     if (link != UI_LINK_STREAMING) {
         lv_label_set_text(s_stats, "");
         lv_arc_set_value(s_meter, METER_MIN_DBFS);
@@ -313,8 +336,21 @@ static void apply_timer(lv_timer_t *t)
     taskENTER_CRITICAL(&s_mux);
     typeof(s_pending) p = s_pending;
     s_pending.freq_dirty = s_pending.link_dirty = s_pending.stream_dirty = s_pending.step_dirty = false;
-    s_pending.mode_dirty = s_pending.ftx_dirty = false;
+    s_pending.mode_dirty = s_pending.ftx_dirty = s_pending.flash_dirty = false;
     taskEXIT_CRITICAL(&s_mux);
+    // A flash takes over the link line; when it expires the line is redrawn.
+    static uint32_t flash_until;
+    static bool flashing;
+    uint32_t now = lv_tick_get();
+    if (p.flash_dirty) {
+        lv_label_set_text(s_link, p.flash);
+        lv_obj_set_style_text_color(s_link, lv_color_white(), 0);
+        flash_until = now + FLASH_MS;
+        flashing = true;
+    } else if (flashing && (int32_t)(now - flash_until) >= 0) {
+        flashing = false;
+        draw_link_label(p.link, p.muted);
+    }
     if (p.freq_dirty) {
         draw_freq(p.freq_hz);
     }
@@ -329,7 +365,11 @@ static void apply_timer(lv_timer_t *t)
         lv_label_set_text_fmt(s_dec, "%s\n%s", p.line1, p.line2);
     }
     if (p.link_dirty) {
-        draw_link(p.link);
+        draw_link(p.link, p.muted);
+        if (flashing) {
+            lv_label_set_text(s_link, p.flash);
+            lv_obj_set_style_text_color(s_link, lv_color_white(), 0);
+        }
     }
     if (p.stream_dirty && p.link == UI_LINK_STREAMING) {
         draw_stream(p.pkt_per_s, p.lost_per_s, p.dbfs);

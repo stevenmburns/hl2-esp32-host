@@ -160,3 +160,69 @@ uint32_t radio_dial_hop(radio_mode_t m, uint32_t hz, int32_t detents)
     i = i < 0 ? 0 : i >= n ? n - 1 : i;
     return radio_dial_hz(m, (int)i);
 }
+
+static const struct {
+    const char *name;
+    uint32_t lo, hi, ssb; // edges and the first-visit frequency
+} k_bands[RADIO_N_BANDS] = {
+    {"160m", 1800000, 2000000, 1900000},    {"80m", 3500000, 4000000, 3800000},
+    {"40m", 7000000, 7300000, 7200000},     {"30m", 10100000, 10150000, 10120000},
+    {"20m", 14000000, 14350000, 14200000},  {"17m", 18068000, 18168000, 18130000},
+    {"15m", 21000000, 21450000, 21300000},  {"12m", 24890000, 24990000, 24950000},
+    {"10m", 28000000, 29700000, 28400000},
+};
+
+const char *radio_band_name(int i)
+{
+    return (i >= 0 && i < RADIO_N_BANDS) ? k_bands[i].name : "";
+}
+
+int radio_band_of(uint32_t hz)
+{
+    for (int i = 0; i < RADIO_N_BANDS; i++) {
+        if (hz >= k_bands[i].lo && hz <= k_bands[i].hi) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+void band_mem_init(band_mem_t *m)
+{
+    for (int i = 0; i < RADIO_N_BANDS; i++) {
+        m->hz[i] = k_bands[i].ssb;
+    }
+}
+
+void band_mem_note(band_mem_t *m, uint32_t hz)
+{
+    int b = radio_band_of(hz);
+    if (b >= 0) {
+        m->hz[b] = hz;
+    }
+}
+
+uint32_t band_mem_hop(const band_mem_t *m, uint32_t hz, int32_t detents)
+{
+    int b = radio_band_of(hz);
+    int64_t i;
+    if (b >= 0) {
+        i = (int64_t)b + detents;
+    } else if (detents == 0) {
+        return hz;
+    } else {
+        int above = 0; // first band starting above hz
+        while (above < RADIO_N_BANDS && k_bands[above].lo < hz) {
+            above++;
+        }
+        i = detents > 0 ? (int64_t)above + detents - 1 : (int64_t)above + detents;
+    }
+    i = i < 0 ? 0 : i >= RADIO_N_BANDS ? RADIO_N_BANDS - 1 : i;
+    return m->hz[i];
+}
+
+int tuning_knob(int v, int32_t detents, int step, int lo, int hi)
+{
+    int64_t x = (int64_t)v + (int64_t)detents * step;
+    return x < lo ? lo : x > hi ? hi : (int)x;
+}

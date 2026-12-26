@@ -69,7 +69,7 @@ menu "HL2 host hardware"
             int "Push switch (SW) GPIO"
             default 6
         config HL2_ENC_COUNTS_PER_DETENT
-            int "Quadrature counts per detent"
+            int "Quadrature counts per detent (all encoders)"
             range 1 8
             default 4
             help
@@ -80,6 +80,99 @@ menu "HL2 host hardware"
             default n
             help
                 Turn on if clockwise tunes down (same as swapping A and B).
+    endmenu
+
+    menu "Volume encoder"
+        config HL2_VOL_ENC
+            bool "Fitted"
+            default y
+            help
+                Turn for volume, push to mute.
+                With nothing wired to the pins the pull-ups keep them idle,
+                so leaving this on does no harm.
+        config HL2_VOL_ENC_PIN_A
+            int "A (CLK) GPIO"
+            depends on HL2_VOL_ENC
+            default 1
+        config HL2_VOL_ENC_PIN_B
+            int "B (DT) GPIO"
+            depends on HL2_VOL_ENC
+            default 2
+        config HL2_VOL_ENC_PIN_SW
+            int "Push switch (SW) GPIO, -1 for none"
+            depends on HL2_VOL_ENC
+            default 7
+        config HL2_VOL_ENC_REVERSE
+            bool "Reverse direction"
+            depends on HL2_VOL_ENC
+            default n
+    endmenu
+
+    menu "RF gain encoder"
+        config HL2_GAIN_ENC
+            bool "Fitted"
+            default y
+            help
+                Turn for the HL2's receive gain (-12 to +48 dB), push for the default.
+                With nothing wired to the pins the pull-ups keep them idle,
+                so leaving this on does no harm.
+        config HL2_GAIN_ENC_PIN_A
+            int "A (CLK) GPIO"
+            depends on HL2_GAIN_ENC
+            default 8
+        config HL2_GAIN_ENC_PIN_B
+            int "B (DT) GPIO"
+            depends on HL2_GAIN_ENC
+            default 13
+        config HL2_GAIN_ENC_PIN_SW
+            int "Push switch (SW) GPIO, -1 for none"
+            depends on HL2_GAIN_ENC
+            default 15
+        config HL2_GAIN_ENC_REVERSE
+            bool "Reverse direction"
+            depends on HL2_GAIN_ENC
+            default n
+    endmenu
+
+    menu "Band encoder"
+        config HL2_BAND_ENC
+            bool "Fitted"
+            default y
+            help
+                Turn to change band (160 to 10 m); each band remembers its last frequency.
+                With nothing wired to the pins the pull-ups keep them idle,
+                so leaving this on does no harm.
+        config HL2_BAND_ENC_PIN_A
+            int "A (CLK) GPIO"
+            depends on HL2_BAND_ENC
+            default 16
+        config HL2_BAND_ENC_PIN_B
+            int "B (DT) GPIO"
+            depends on HL2_BAND_ENC
+            default 17
+        config HL2_BAND_ENC_PIN_SW
+            int "Push switch (SW) GPIO, -1 for none"
+            depends on HL2_BAND_ENC
+            default 18
+        config HL2_BAND_ENC_REVERSE
+            bool "Reverse direction"
+            depends on HL2_BAND_ENC
+            default n
+    endmenu
+
+    menu "Receiver"
+        config HL2_LNA_DEFAULT_DB
+            int "HL2 receive gain at power-up (dB)"
+            range -12 48
+            default 20
+            help
+                The RF gain knob moves from here, and a push on it comes
+                back here. Lower it if strong signals overload the HL2's
+                ADC; raise it if the band noise does not lift the S-meter.
+        config HL2_VOLUME_DEFAULT_DB
+            int "Volume at power-up (dB below full)"
+            range -60 0
+            default -10
     endmenu
 
 menu "FT8/FT4"

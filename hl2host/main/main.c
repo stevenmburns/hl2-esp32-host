@@ -1,6 +1,8 @@
 // HL2 host: join WiFi, find the Hermes-Lite 2 by discovery, stream RX I/Q.
 
 #include <inttypes.h>
+#include <math.h>
+#include <stdio.h>
 
 #include "agc.h"
 #include "audio_out.h"
@@ -49,7 +51,19 @@ static void radio_task(void *arg);
 // task (core 1).
 static portMUX_TYPE s_tune_mux = portMUX_INITIALIZER_UNLOCKED;
 static tuning_t s_tune;
+static band_mem_t s_bands;
 static radio_mode_t s_mode = RADIO_SSB;
+
+// Volume and receive gain: written by the encoder task, read by the radio
+// task. Plain ints, so reads and writes are atomic.
+#define VOL_STEP_DB 2
+#define VOL_MIN_DB (-60)
+#define GAIN_STEP_DB 2
+static volatile int s_vol_db = CONFIG_HL2_VOLUME_DEFAULT_DB;
+static volatile bool s_muted;
+static volatile int s_lna_db = CONFIG_HL2_LNA_DEFAULT_DB;
+
+static int get_lna_db(void) { return s_lna_db; }
 
 static radio_mode_t get_mode(void)
 {
@@ -76,6 +90,7 @@ static void on_turn(int32_t detents)
     bool changed;
     if (s_mode == RADIO_SSB) {
         changed = tuning_turn(&s_tune, detents);
+        band_mem_note(&s_bands, s_tune.freq_hz);
     } else {
         uint32_t to = radio_dial_hop(s_mode, s_tune.freq_hz, detents);
         changed = to != s_tune.freq_hz;
@@ -119,6 +134,114 @@ static void on_long(void)
     ESP_LOGI(TAG, "mode %s at %lu Hz", radio_mode_name(m), (unsigned long)hz);
 }
 
+// ---- Volume, gain and band knobs ------------------------------------------------
+
+static void on_vol_turn(int32_t detents)
+{
+    s_vol_db = tuning_knob(s_vol_db, detents, VOL_STEP_DB, VOL_MIN_DB, 0);
+    s_muted = false;
+    ui_set_muted(false);
+    char t[24];
+    snprintf(t, sizeof(t), "volume %d dB", s_vol_db);
+    ui_flash(t);
+}
+
+static void on_vol_click(void)
+{
+    s_muted = !s_muted;
+    ui_set_muted(s_muted);
+}
+
+static void show_gain(void)
+{
+    char t[24];
+    snprintf(t, sizeof(t), "RF gain %+d dB", s_lna_db);
+    ui_flash(t);
+    ESP_LOGI(TAG, "HL2 receive gain %+d dB", s_lna_db);
+}
+
+static void on_gain_turn(int32_t detents)
+{
+    s_lna_db = tuning_knob(s_lna_db, detents, GAIN_STEP_DB, HL2_LNA_MIN_DB, HL2_LNA_MAX_DB);
+    show_gain();
+}
+
+static void on_gain_click(void)
+{
+    s_lna_db = CONFIG_HL2_LNA_DEFAULT_DB;
+    show_gain();
+}
+
+// SSB: to the frequency last used on the next band. FT8/FT4: to the next
+// band's dial frequency (as the tuning knob does in those modes).
+static void on_band_turn(int32_t detents)
+{
+    taskENTER_CRITICAL(&s_tune_mux);
+    uint32_t from = s_tune.freq_hz, to;
+    if (s_mode == RADIO_SSB) {
+        to = band_mem_hop(&s_bands, from, detents);
+    } else {
+        to = radio_dial_hop(s_mode, from, detents);
+    }
+    s_tune.freq_hz = to;
+    taskEXIT_CRITICAL(&s_tune_mux);
+    if (to != from) {
+        ui_set_freq(to);
+        ui_flash(radio_band_name(radio_band_of(to)));
+    }
+}
+
+static void start_encoders(void)
+{
+    const encoder_pins_t tune_pins = {CONFIG_HL2_ENC_PIN_A, CONFIG_HL2_ENC_PIN_B, CONFIG_HL2_ENC_PIN_SW,
+#ifdef CONFIG_HL2_ENC_REVERSE
+                                      true,
+#else
+                                      false,
+#endif
+                                      "tuning"};
+    const encoder_cb_t tune = {.on_turn = on_turn, .on_click = on_click, .on_long = on_long};
+    if (encoder_add(&tune_pins, &tune) != ESP_OK) {
+        ESP_LOGE(TAG, "tuning encoder init failed; tuning is fixed");
+    }
+#define ADD_ENC(SYM, label, ...)                                                                        \
+    do {                                                                                              \
+        const encoder_pins_t p = {CONFIG_HL2_##SYM##_ENC_PIN_A, CONFIG_HL2_##SYM##_ENC_PIN_B,         \
+                                  CONFIG_HL2_##SYM##_ENC_PIN_SW, IS_REVERSE_##SYM, label};           \
+        const encoder_cb_t c = {__VA_ARGS__};                                                         \
+        if (encoder_add(&p, &c) != ESP_OK) {                                                          \
+            ESP_LOGE(TAG, "%s encoder init failed", label);                                           \
+        }                                                                                             \
+    } while (0)
+#ifdef CONFIG_HL2_VOL_ENC
+#ifdef CONFIG_HL2_VOL_ENC_REVERSE
+#define IS_REVERSE_VOL true
+#else
+#define IS_REVERSE_VOL false
+#endif
+    ADD_ENC(VOL, "volume", .on_turn = on_vol_turn, .on_click = on_vol_click);
+#endif
+#ifdef CONFIG_HL2_GAIN_ENC
+#ifdef CONFIG_HL2_GAIN_ENC_REVERSE
+#define IS_REVERSE_GAIN true
+#else
+#define IS_REVERSE_GAIN false
+#endif
+    ADD_ENC(GAIN, "RF gain", .on_turn = on_gain_turn, .on_click = on_gain_click);
+#endif
+#ifdef CONFIG_HL2_BAND_ENC
+#ifdef CONFIG_HL2_BAND_ENC_REVERSE
+#define IS_REVERSE_BAND true
+#else
+#define IS_REVERSE_BAND false
+#endif
+    ADD_ENC(BAND, "band", .on_turn = on_band_turn);
+#endif
+    if (encoder_start() != ESP_OK) {
+        ESP_LOGE(TAG, "encoder task did not start");
+    }
+}
+
 static void on_streaming(void)
 {
     ui_set_link(UI_LINK_STREAMING);
@@ -159,6 +282,13 @@ static void on_iq(const int32_t *iq, int n)
     int m = ssb_rx_process(&s_ssb, iq, n, audio, sizeof(audio) / sizeof(audio[0]));
     ftx_feed(audio, m); // before the AGC: the decoder sets its own level per slot
     agc_process(&s_agc, audio, m);
+    // Volume (and mute) after the AGC, eased in over ~10 ms to avoid clicks.
+    static float vol_gain = 0.0f;
+    float target = s_muted ? 0.0f : powf(10.0f, s_vol_db / 20.0f);
+    for (int k = 0; k < m; k++) {
+        vol_gain += (target - vol_gain) * 0.0125f;
+        audio[k] *= vol_gain;
+    }
     if (s_audio_ok) {
         int q = resamp_process(&s_rs, audio, m, out, sizeof(out) / sizeof(out[0]));
         audio_out_write(out, q);
@@ -214,6 +344,7 @@ void app_main(void)
         ESP_LOGE(TAG, "display init failed; continuing without it");
     }
     tuning_init(&s_tune, DEFAULT_FREQ_HZ, 1);
+    band_mem_init(&s_bands);
 #if defined(CONFIG_HL2_START_FT8)
     s_mode = RADIO_FT8;
 #elif defined(CONFIG_HL2_START_FT4)
@@ -238,10 +369,7 @@ void app_main(void)
         ESP_LOGE(TAG, "FT8/FT4 decoder init failed; continuing without it");
     }
     ftx_set_mode(s_mode);
-    const encoder_cb_t enc = {.on_turn = on_turn, .on_click = on_click, .on_long = on_long};
-    if (encoder_start(&enc) != ESP_OK) {
-        ESP_LOGE(TAG, "encoder init failed; tuning is fixed");
-    }
+    start_encoders();
 
     // Network and DSP work runs pinned to core 1, away from the WiFi driver
     // on core 0.
@@ -274,6 +402,7 @@ static void radio_task(void *arg)
 
     const hl2_stream_cfg_t cfg = {
         .get_freq_hz = get_freq_hz,
+        .get_lna_db = get_lna_db,
         .rate = HL2_RATE_48K,
         .on_streaming = on_streaming,
         .on_stats = on_stats,

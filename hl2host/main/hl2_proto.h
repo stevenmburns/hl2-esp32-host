@@ -48,6 +48,10 @@ bool hl2_parse_discovery_reply(const uint8_t *buf, size_t len, hl2_info_t *out);
 #define HL2_REG_CONFIG 0x00
 #define HL2_REG_TX_FREQ 0x01
 #define HL2_REG_RX1_FREQ 0x02
+#define HL2_REG_LNA 0x0A // HL2 receive gain (LNA)
+
+#define HL2_LNA_MIN_DB (-12)
+#define HL2_LNA_MAX_DB 48
 
 typedef enum {
     HL2_RATE_48K = 0,
@@ -66,6 +70,11 @@ size_t hl2_build_start(uint8_t *buf, size_t cap, bool run);
 
 // Register 0x00 data: sample rate, receiver count (1..12), duplex.
 uint32_t hl2_cc_config(hl2_rate_t rate, int n_rx, bool duplex);
+
+// Register 0x0A data: the HL2's receive gain in dB, clamped to -12..+48.
+// Bit 6 selects the HL2's gain mode (rather than the original Hermes
+// attenuator); bits 5:0 hold gain + 12.
+uint32_t hl2_cc_lna(int gain_db);
 
 // Encode one C&C block into out[0..4]. mox sets C0 bit 0 (transmit).
 void hl2_cc_encode(uint8_t out[5], hl2_cc_t cc, bool mox);

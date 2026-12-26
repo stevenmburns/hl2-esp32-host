@@ -170,8 +170,50 @@ static void test_modes(void)
     CHECK(radio_dial_hop(RADIO_SSB, 7100000, 3) == 7100000);
 }
 
+static void test_bands(void)
+{
+    CHECK(strcmp(radio_band_name(0), "160m") == 0 && strcmp(radio_band_name(RADIO_N_BANDS - 1), "10m") == 0);
+    CHECK(radio_band_of(14200000) == 4 && radio_band_of(14000000) == 4 && radio_band_of(14350000) == 4);
+    CHECK(radio_band_of(14350001) == -1 && radio_band_of(5357000) == -1 && radio_band_of(1799999) == -1);
+    band_mem_t m;
+    band_mem_init(&m);
+    for (int i = 0; i < RADIO_N_BANDS; i++) {
+        CHECK(radio_band_of(m.hz[i]) == i); // first-visit frequencies lie in their bands
+    }
+    CHECK(band_mem_hop(&m, 14200000, 1) == 18130000);
+    CHECK(band_mem_hop(&m, 14200000, -2) == 7200000);
+    CHECK(band_mem_hop(&m, 14200000, 0) == 14200000);
+    CHECK(band_mem_hop(&m, 1900000, -1) == 1900000);   // stops at the ends
+    CHECK(band_mem_hop(&m, 28400000, 3) == 28400000);
+    // The band remembers where it was left.
+    band_mem_note(&m, 7155000);
+    band_mem_note(&m, 5357000); // outside the bands: ignored
+    CHECK(band_mem_hop(&m, 14200000, -2) == 7155000);
+    CHECK(band_mem_hop(&m, 7155000, 0) == 7155000);
+    // From outside the bands, the next band in the direction of travel is one step.
+    CHECK(band_mem_hop(&m, 5357000, 1) == 7155000);
+    CHECK(band_mem_hop(&m, 5357000, -1) == 3800000);
+    CHECK(band_mem_hop(&m, 5357000, 2) == 10120000);
+    CHECK(band_mem_hop(&m, 5357000, 0) == 5357000);
+    CHECK(band_mem_hop(&m, 500000, 1) == 1900000);
+    CHECK(band_mem_hop(&m, 500000, -1) == 1900000);
+    CHECK(band_mem_hop(&m, 29900000, -1) == 28400000);
+    CHECK(band_mem_hop(&m, 29900000, 1) == 28400000);
+}
+
+static void test_knob(void)
+{
+    CHECK(tuning_knob(-20, 1, 2, -60, 0) == -18);
+    CHECK(tuning_knob(-20, -3, 2, -60, 0) == -26);
+    CHECK(tuning_knob(-2, 5, 2, -60, 0) == 0);
+    CHECK(tuning_knob(-58, -5, 2, -60, 0) == -60);
+    CHECK(tuning_knob(0, 2000000000, 2, -60, 0) == 0); // no overflow
+}
+
 int main(void)
 {
+    test_bands();
+    test_knob();
     test_button();
     test_modes();
     test_turn();
