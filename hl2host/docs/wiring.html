@@ -53,6 +53,12 @@ rect.tag.free{fill:none;stroke:var(--line)}text.tag.free.t{fill:var(--mute)}
 .warn{border:3px solid var(--red);padding:14px 18px;margin:16px 0}
 .notes li{margin-bottom:6px;max-width:75ch}
 .alt{background:light-dark(#f3f4f6,#151a22)}
+@media print{:root{color-scheme:light}body{font-size:11px}.band{padding:10px 0}.alt{background:none}
+h1{font-size:24px}figure svg{min-width:0;max-width:100%;max-height:8.2in;width:auto}.card,.power li,figure{break-inside:avoid}
+.cards{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.card{padding-top:4px}.card h3{font-size:12px;margin:0 0 2px}
+.card table{font-size:9.5px}.card td{padding:1px 0}h2{font-size:16px;margin:0 0 6px}.band:first-child{break-after:page}
+.power li{padding:6px 10px 6px 0;flex-basis:90px}.power span,.notes{font-size:9.5px}.notes li{margin-bottom:2px}.band+.band{padding-top:6px}}
+@page{size:letter;margin:0.4in}
 </style>
 </head>
 <body>
