@@ -33,7 +33,7 @@ packet rate. Default wiring (SPI2 IOMUX pins), changeable in
 | SDA (SPI data) | 11 |
 | CS | 10 |
 | DC | 9 |
-| RST | 14 |
+| RST | output expander P0 (or a GPIO set in menuconfig) |
 | VCC / GND | 3V3 / GND |
 
 If the picture is mirrored, colour-swapped or inverted, flip the matching
@@ -50,8 +50,11 @@ internal pull-ups are used, so a bare encoder needs no resistors.
 | A | CLK | 4 |
 | B | DT | 5 |
 | C (middle pin of the three) | GND | GND |
-| one switch pin | SW | 6 |
-| other switch pin | + | GND (bare) / 3V3 (module, not 5 V) |
+| one switch pin | SW | input expander P0 |
+| other switch pin | + | GND |
+
+Use bare encoders: the firmware turns on the ESP32's internal pull-ups,
+and a module's own pull-ups to 3V3 would not suit the expander inputs.
 
 Options in `idf.py menuconfig` -> HL2 host hardware -> Tuning encoder: pins,
 "Reverse direction" if clockwise tunes down, and counts per detent (use 2 if
@@ -64,9 +67,9 @@ common and the other switch pin to ground):
 
 | Knob | Turn | Push | A | B | SW |
 |---|---|---|---|---|---|
-| Volume | 2 dB per detent, 0 to -60 dB | mute / unmute | 1 | 2 | 7 |
-| RF gain | HL2 receive gain, 2 dB per detent, -12 to +48 dB | back to the default (+20 dB) | 8 | 13 | 15 |
-| Band | 160, 80, 40, 30, 20, 17, 15, 12, 10 m | (reserved) | 16 | 17 | 18 |
+| Volume | 2 dB per detent, 0 to -60 dB | mute / unmute | 1 | 2 | expander P1 |
+| RF gain | HL2 receive gain, 2 dB per detent, -12 to +48 dB | back to the default (+20 dB) | 8 | 13 | expander P2 |
+| Band | 160, 80, 40, 30, 20, 17, 15, 12, 10 m | (reserved) | 14 | 47 | expander P3 |
 
 The new value shows briefly on the top line of the display; "MUTE" stays
 there while muted. In SSB each band remembers the last frequency tuned in
@@ -75,6 +78,28 @@ steps the dial frequencies like the tuning knob. Volume comes after the
 AGC and does not reach the decoder; RF gain does, so set it where the band
 noise just lifts the S-meter. Each knob can be turned off or moved in
 menuconfig -> HL2 host hardware, along with the power-up gain and volume.
+
+## I/O expanders and the full pin plan
+
+Nearly every free GPIO of the N16R8 is in use, so the slow signals go
+through two PCA8574 (or PCF8574) I2C expanders, both on 3.3 V:
+
+- input expander at 0x20 (A2-A0 = 000): the four push switches on P0-P3
+  (tuning, volume, RF gain, band); P4-P7 spare
+- output expander at 0x21 (A2-A0 = 001): P0 display reset, P1 W5500 reset,
+  P2 amplifier enable; P3-P7 spare
+- SDA GPIO 6, SCL GPIO 38, both INT pins joined to GPIO 3
+
+Without the expanders the radio still runs: the encoders turn but have
+no switches, and the display uses its software reset. A switch can also
+go straight to a GPIO by setting its pin in menuconfig.
+
+**[docs/wiring.html](docs/wiring.html)** is the wiring diagram: every
+header pin and every module's connections, including the parts wired for
+but not yet used (W5500, second display, microphone). It is generated
+from the menuconfig defaults by `python3 -I tools/wiring_page.py`, and
+`make -C test` fails if it is out of date. At boot the firmware also
+checks the configured pins and logs any GPIO used twice.
 
 ## Modes: SSB, FT8, FT4
 

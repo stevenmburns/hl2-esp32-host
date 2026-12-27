@@ -7,6 +7,7 @@ test: test_hl2_proto test_tuning test_ssb test_resamp test_ftx golden_ep6.bin
 	./test_ssb
 	./test_resamp
 	./test_ftx
+	$(PYTHON) -I ../../tools/wiring_page.py --check
 
 # Packets encoded by the independent Python fake HL2.
 golden_ep6.bin: ../../tools/fake_hl2.py
@@ -15,8 +16,8 @@ golden_ep6.bin: ../../tools/fake_hl2.py
 test_hl2_proto: test_hl2_proto.c ../main/hl2_proto.c ../main/hl2_proto.h
 	$(CC) $(CFLAGS) -o $@ test_hl2_proto.c ../main/hl2_proto.c
 
-test_tuning: test_tuning.c ../main/tuning.c ../main/tuning.h
-	$(CC) $(CFLAGS) -o $@ test_tuning.c ../main/tuning.c
+test_tuning: test_tuning.c ../main/tuning.c ../main/tuning.h ../main/pins.c ../main/pins.h
+	$(CC) $(CFLAGS) -o $@ test_tuning.c ../main/tuning.c ../main/pins.c
 
 SSB_SRC = ../main/ssb_rx.c ../main/fir_design.c ../main/agc.c
 test_ssb: test_ssb.c $(SSB_SRC) ../main/ssb_rx.h ../main/fir_design.h ../main/agc.h ../main/dsp_dot.h

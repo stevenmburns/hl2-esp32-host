@@ -14,7 +14,9 @@ typedef struct {
 } encoder_cb_t;
 
 typedef struct {
-    int pin_a, pin_b, pin_sw; // pin_sw < 0: no switch
+    int pin_a, pin_b;
+    int pin_sw;               // switch on a GPIO, or < 0 for none / on the expander
+    int sw_iox_bit;           // with pin_sw < 0: input expander bit, or < 0 for no switch
     bool reverse;             // swap A and B
     const char *name;         // for the log
 } encoder_pins_t;

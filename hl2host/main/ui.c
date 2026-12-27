@@ -11,6 +11,8 @@
 #include "esp_log.h"
 #include "esp_lvgl_port.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "iox.h"
 #include "sdkconfig.h"
 
 static const char *TAG = "ui";
@@ -55,6 +57,17 @@ static esp_err_t panel_init(esp_lcd_panel_io_handle_t *io, esp_lcd_panel_handle_
         .max_transfer_sz = LCD_RES * 40 * sizeof(uint16_t),
     };
     ESP_RETURN_ON_ERROR(spi_bus_initialize(LCD_HOST, &bus, SPI_DMA_CH_AUTO), TAG, "spi bus");
+
+#if CONFIG_HL2_LCD_PIN_RST < 0
+    // Hardware reset through the output expander when there is one; the
+    // panel driver then adds its software reset either way.
+    if (iox_out_ok()) {
+        iox_set_output(IOX_OUT_LCD_RST, false);
+        vTaskDelay(pdMS_TO_TICKS(10));
+        iox_set_output(IOX_OUT_LCD_RST, true);
+        vTaskDelay(pdMS_TO_TICKS(120));
+    }
+#endif
 
     esp_lcd_panel_io_spi_config_t io_cfg =
         GC9A01_PANEL_IO_SPI_CONFIG(CONFIG_HL2_LCD_PIN_CS, CONFIG_HL2_LCD_PIN_DC, NULL, NULL);

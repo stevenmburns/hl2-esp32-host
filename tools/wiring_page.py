@@ -1,0 +1,365 @@
+#!/usr/bin/env python3
+"""Write hl2host/docs/wiring.html, the wiring diagram, from the firmware's
+own pin plan: the defaults in hl2host/main/Kconfig.projbuild and the
+expander bits in hl2host/main/iox.h. Parts the firmware does not drive yet
+(W5500, second display, microphone) come from PLANNED below.
+
+    python3 -I tools/wiring_page.py           # rewrite the page
+    python3 -I tools/wiring_page.py --check   # fail if the page is stale
+
+Standard library only.
+"""
+
+import argparse
+import html
+import pathlib
+import re
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+KCONFIG = ROOT / "hl2host/main/Kconfig.projbuild"
+IOX_H = ROOT / "hl2host/main/iox.h"
+OUT = ROOT / "hl2host/docs/wiring.html"
+
+# ESP32-S3-DevKitC-1 header order, top (USB end away) to bottom. Most N16R8
+# clones copy it; check yours against its silkscreen.
+LEFT = ["3V3", "3V3", "RST", 4, 5, 6, 7, 15, 16, 17, 18, 8, 3, 46, 9, 10, 11, 12, 13, 14, "5V", "GND"]
+RIGHT = ["GND", 43, 44, 1, 2, 42, 41, 40, 39, 38, 37, 36, 35, 0, 45, 48, 47, 21, 20, 19, "GND", "GND"]
+
+RESERVED = {
+    43: "console TX (CH343)",
+    44: "console RX (CH343)",
+    35: "PSRAM",
+    36: "PSRAM",
+    37: "PSRAM",
+    48: "RGB LED",
+    45: "strap: flash voltage",
+    46: "strap: boot mode",
+    0: "strap: BOOT button",
+    19: "native USB D-",
+    20: "native USB D+",
+}
+
+# Not driven by the firmware yet: wired now so the board is ready.
+PLANNED = {
+    "W5500_SCLK": 18,
+    "W5500_MOSI": 17,
+    "W5500_MISO": 16,
+    "W5500_CS": 15,
+    "W5500_INT": 7,
+    "LCD2_CS": 21,
+    "MIC_SD": 39,
+}
+
+GROUPS = {  # name: (colour token, label)
+    "disp": ("red", "Displays"),
+    "eth": ("blue", "W5500 Ethernet"),
+    "audio": ("amber", "Audio"),
+    "enc": ("green", "Encoders"),
+    "i2c": ("ink", "I2C expanders"),
+}
+
+
+def kconfig_defaults(text):
+    """First 'default' of every config symbol (enough for plain int/hex/bool)."""
+    out = {}
+    for m in re.finditer(r"^\s*config (\w+)\n(.*?)(?=^\s*(?:config|menu|endmenu|choice|endchoice)\b)", text, re.M | re.S):
+        d = re.search(r"^\s*default (\S+)", m.group(2), re.M)
+        if d:
+            v = d.group(1)
+            out[m.group(1)] = int(v, 0) if re.fullmatch(r"-?(0x[0-9a-fA-F]+|\d+)", v) else v
+    return out
+
+
+def iox_bits(text):
+    return {m.group(1): int(m.group(2)) for m in re.finditer(r"#define IOX_((?:IN|OUT)_\w+) (\d+)", text)}
+
+
+def plan():
+    k = kconfig_defaults(KCONFIG.read_text())
+    x = iox_bits(IOX_H.read_text())
+    g = lambda s: k["HL2_" + s]
+    pins = []  # (gpio, group, label, planned)
+
+    def add(gpio, group, label, planned=False):
+        if isinstance(gpio, int) and gpio >= 0:
+            pins.append((gpio, group, label, planned))
+
+    add(g("LCD_PIN_SCLK"), "disp", "Display SCL (both)")
+    add(g("LCD_PIN_MOSI"), "disp", "Display SDA (both)")
+    add(g("LCD_PIN_CS"), "disp", "Display 1 CS")
+    add(g("LCD_PIN_DC"), "disp", "Display DC (both)")
+    add(g("LCD_PIN_RST"), "disp", "Display RST")
+    add(PLANNED["LCD2_CS"], "disp", "Display 2 CS", True)
+    add(g("I2S_PIN_BCLK"), "audio", "I2S BCLK (amp + mic)")
+    add(g("I2S_PIN_WS"), "audio", "I2S WS (amp + mic)")
+    add(g("I2S_PIN_DOUT"), "audio", "Amp DIN")
+    add(PLANNED["MIC_SD"], "audio", "Mic SD", True)
+    for s in ("SCLK", "MOSI", "MISO", "CS", "INT"):
+        add(PLANNED["W5500_" + s], "eth", "W5500 " + s, True)
+    encs = [("ENC", "Tuning", "IN_SW_TUNE"), ("VOL_ENC", "Volume", "IN_SW_VOL"),
+            ("GAIN_ENC", "RF gain", "IN_SW_GAIN"), ("BAND_ENC", "Band", "IN_SW_BAND")]
+    for sym, name, bit in encs:
+        add(g(sym + "_PIN_A"), "enc", name + " A")
+        add(g(sym + "_PIN_B"), "enc", name + " B")
+        add(g(sym + "_PIN_SW"), "enc", name + " switch")
+    if k.get("HL2_IOX") == "y":
+        add(g("I2C_PIN_SDA"), "i2c", "I2C SDA")
+        add(g("I2C_PIN_SCL"), "i2c", "I2C SCL")
+        add(g("IOX_PIN_INT"), "i2c", "Expander INT (both)")
+    return k, x, encs, pins
+
+
+def problems(pins):
+    seen, out = {}, []
+    for gpio, _, label, _ in pins:
+        if gpio in seen:
+            out.append(f"GPIO{gpio} is both {seen[gpio]} and {label}")
+        seen[gpio] = label
+        if gpio in RESERVED and gpio not in (0, 3, 19, 20, 46):
+            out.append(f"GPIO{gpio} ({label}) is reserved: {RESERVED[gpio]}")
+    return out
+
+
+def e(s):
+    return html.escape(str(s), quote=True)
+
+
+def svg_board(pins):
+    by = {p[0]: p for p in pins}
+    pitch, top, bw = 26, 104, 150
+    tag_w, gap = 196, 14
+    lx = tag_w + gap + 18  # left header x
+    bx = lx - 18
+    rx = bx + bw - 18
+    w = bx + bw + gap + tag_w + 18
+    h = top + pitch * len(LEFT) + 62
+    out = [f'<svg viewBox="0 0 {w} {h}" role="img" aria-label="ESP32-S3 dev board pinout with each header pin labelled by what it connects to">']
+    # board, module can and USB end
+    out.append(f'<rect class="pcb" x="{bx}" y="10" width="{bw}" height="{h - 20}" rx="10"/>')
+    out.append(f'<rect class="can" x="{bx + 28}" y="22" width="{bw - 56}" height="70" rx="4"/>')
+    out.append(f'<text class="can-t" x="{bx + bw / 2}" y="54" text-anchor="middle">ESP32-S3</text>')
+    out.append(f'<text class="can-t small" x="{bx + bw / 2}" y="72" text-anchor="middle">N16R8</text>')
+    for i, usb in enumerate(("UART", "USB")):
+        ux = bx + 30 + i * 58
+        out.append(f'<rect class="usb" x="{ux}" y="{h - 26}" width="34" height="20" rx="3"/>')
+        out.append(f'<text class="pin-n" x="{ux + 17}" y="{h - 32}" text-anchor="middle">{usb}</text>')
+    for side, col, px in (("L", LEFT, lx), ("R", RIGHT, rx)):
+        for i, name in enumerate(col):
+            y = top + 20 + i * pitch
+            label = name if isinstance(name, str) else str(name)
+            used = by.get(name)
+            out.append(f'<circle class="hole" cx="{px}" cy="{y}" r="6"/>')
+            tx = px + 12 if side == "L" else px - 12
+            anchor = "start" if side == "L" else "end"
+            out.append(f'<text class="pin-n" x="{tx}" y="{y + 4}" text-anchor="{anchor}">{e(label)}</text>')
+            # the tag outside the board
+            if used:
+                gpio, group, text, planned = used
+                cls = f"tag {GROUPS[group][0]}" + (" planned" if planned else "")
+                txt = text + (" *" if planned else "")
+            elif isinstance(name, str):
+                cls, txt = "tag rail", {"3V3": "3.3 V", "5V": "5 V in", "GND": "ground", "RST": "reset (EN)"}[name]
+            elif name in RESERVED:
+                cls, txt = "tag res", RESERVED[name]
+            else:
+                cls, txt = "tag free", "free"
+            if side == "L":
+                x0 = bx - gap - tag_w
+            else:
+                x0 = bx + bw + gap
+            out.append(f'<line class="lead" x1="{px}" y1="{y}" x2="{x0 + (tag_w if side == "L" else 0)}" y2="{y}"/>')
+            out.append(f'<rect class="{cls}" x="{x0}" y="{y - 10}" width="{tag_w}" height="20" rx="10"/>')
+            out.append(f'<text class="{cls} t" x="{x0 + tag_w / 2}" y="{y + 4}" text-anchor="middle">{e(txt)}</text>')
+    out.append("</svg>")
+    return "\n".join(out)
+
+
+def module_cards(k, x, encs):
+    sw = lambda bit: f"input expander P{x[bit]}"
+    in_addr, out_addr = k["HL2_IOX_IN_ADDR"], k["HL2_IOX_OUT_ADDR"]
+    a_bits = lambda a: format(a & 7, "03b")
+    rst = (f"GPIO{k['HL2_LCD_PIN_RST']}" if k["HL2_LCD_PIN_RST"] >= 0
+           else f"output expander P{x['OUT_LCD_RST']}")
+    cards = [
+        ("disp", "Display 1: GC9A01 240x240 round", [
+            ("VCC / GND", "3.3 V / ground"), ("SCL", f"GPIO{k['HL2_LCD_PIN_SCLK']}"),
+            ("SDA", f"GPIO{k['HL2_LCD_PIN_MOSI']}"), ("CS", f"GPIO{k['HL2_LCD_PIN_CS']}"),
+            ("DC", f"GPIO{k['HL2_LCD_PIN_DC']}"), ("RST", rst), ("BLK (if fitted)", "3.3 V, or leave open")]),
+        ("disp", "Display 2 (planned)", [
+            ("VCC / GND", "3.3 V / ground"), ("SCL, SDA, DC, RST", "shared with display 1"),
+            ("CS", f"GPIO{PLANNED['LCD2_CS']}")]),
+        ("eth", "W5500 Ethernet (planned)", [
+            ("3.3V / GND", "3.3 V / ground (not the 5 V pin)"), ("SCLK", f"GPIO{PLANNED['W5500_SCLK']}"),
+            ("MOSI", f"GPIO{PLANNED['W5500_MOSI']}"), ("MISO", f"GPIO{PLANNED['W5500_MISO']}"),
+            ("CS", f"GPIO{PLANNED['W5500_CS']}"), ("INT", f"GPIO{PLANNED['W5500_INT']}"),
+            ("RST", f"output expander P{x['OUT_ETH_RST']}")]),
+        ("audio", "MAX98357A amplifier", [
+            ("VIN / GND", "5 V / ground"), ("BCLK", f"GPIO{k['HL2_I2S_PIN_BCLK']}"),
+            ("LRC", f"GPIO{k['HL2_I2S_PIN_WS']}"), ("DIN", f"GPIO{k['HL2_I2S_PIN_DOUT']}"),
+            ("SD", f"output expander P{x['OUT_AMP_EN']} (high = on)"), ("GAIN", "open (9 dB)"),
+            ("+ / -", "speaker, 4-8 ohm")]),
+        ("audio", "INMP441 microphone (planned)", [
+            ("VDD / GND", "3.3 V / ground"), ("SCK", f"GPIO{k['HL2_I2S_PIN_BCLK']} (shared)"),
+            ("WS", f"GPIO{k['HL2_I2S_PIN_WS']} (shared)"), ("SD", f"GPIO{PLANNED['MIC_SD']}"),
+            ("L/R", "ground (left channel)")]),
+    ]
+    for sym, name, bit in encs:
+        swpin = k[f"HL2_{sym}_PIN_SW"]
+        cards.append(("enc", f"{name} encoder (EC11)", [
+            ("A", f"GPIO{k[f'HL2_{sym}_PIN_A']}"), ("B", f"GPIO{k[f'HL2_{sym}_PIN_B']}"),
+            ("C (middle of three)", "ground"),
+            ("switch, one pin", f"GPIO{swpin}" if swpin >= 0 else sw(bit)),
+            ("switch, other pin", "ground")]))
+    cards += [
+        ("i2c", f"Input expander: PCA8574 at 0x{in_addr:02X}", [
+            ("VCC / GND", "3.3 V / ground"), ("SDA / SCL", f"GPIO{k['HL2_I2C_PIN_SDA']} / GPIO{k['HL2_I2C_PIN_SCL']}"),
+            ("INT", f"GPIO{k['HL2_IOX_PIN_INT']} (joined with the other INT)"),
+            ("A2 A1 A0", a_bits(in_addr) + " (0 = ground, 1 = 3.3 V)"),
+            (f"P{x['IN_SW_TUNE']}-P{x['IN_SW_BAND']}", "tuning, volume, RF gain, band switches"),
+            ("P4-P7", "spare inputs")]),
+        ("i2c", f"Output expander: PCA8574 at 0x{out_addr:02X}", [
+            ("VCC / GND", "3.3 V / ground"), ("SDA / SCL, INT", "same as the input expander"),
+            ("A2 A1 A0", a_bits(out_addr)),
+            (f"P{x['OUT_LCD_RST']}", "display RST (both)"), (f"P{x['OUT_ETH_RST']}", "W5500 RST"),
+            (f"P{x['OUT_AMP_EN']}", "amplifier SD"), ("P3-P7", "spare outputs (LEDs: from 3.3 V, low = on)")]),
+    ]
+    out = []
+    for group, title, rows in cards:
+        trs = "".join(f"<tr><td>{e(a)}</td><td>{e(b)}</td></tr>" for a, b in rows)
+        out.append(f'<section class="card {GROUPS[group][0]}"><h3>{e(title)}</h3><table>{trs}</table></section>')
+    return "\n".join(out)
+
+
+POWER = [
+    ("13.8 V in", "station supply"),
+    ("Fuse 2 A", "polyfuse"),
+    ("Reverse protect", "P-FET or Schottky"),
+    ("TVS", "SMBJ18A"),
+    ("Buck to 5 V", "Traco TSR 2-2450"),
+    ("5 V rail", "amp; Schottky to dev board 5V"),
+    ("LDO 3.3 V", "AP2112K-3.3: displays, W5500, expanders, mic"),
+]
+
+
+def page(k, x, encs, pins):
+    probs = problems(pins)
+    warn = ("".join(f"<li>{e(p)}</li>" for p in probs))
+    warn_html = f'<div class="warn"><h2>Pin problems</h2><ul>{warn}</ul></div>' if probs else ""
+    legend = "".join(f'<span class="key {c}">{e(t)}</span>' for c, t in GROUPS.values())
+    power = "".join(f'<li><b>{e(a)}</b><span>{e(b)}</span></li>' for a, b in POWER)
+    used = len({p[0] for p in pins})
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HL2 host wiring</title>
+<meta name="claude:search" content="Wiring diagram for an ESP32-S3 Hermes-Lite 2 host: a pinout of the dev board with every header pin labelled by the module it connects to, colour coded like a transit map. Below it, one card per module lists its pins and where each goes, plus the 13.8 V power chain. Also called a pinout, pin map or hookup guide.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{{color-scheme:light dark;--bg:light-dark(#fff,#0e1116);--ink:light-dark(#111,#e8eaee);--mute:light-dark(#5b6270,#9aa3b2);--line:light-dark(#d9dce2,#2a303a);
+--red:#e6261f;--blue:#0a5cff;--amber:#ffb400;--green:#00a05a;--pcb:light-dark(#1d6b45,#174d34)}}
+:root[data-theme=light]{{color-scheme:light}}:root[data-theme=dark]{{color-scheme:dark}}
+*{{box-sizing:border-box;min-width:0}}
+body{{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}}
+.band{{padding:clamp(24px,4vw,56px) max(5vw,16px)}}
+main{{max-width:1240px;margin:0 auto}}
+h1{{font-size:clamp(32px,5vw,50px);line-height:1.05;font-weight:800;margin:0 0 10px}}
+h2{{font-size:24px;margin:0 0 14px}}
+h3{{font-size:17px;margin:0 0 8px}}
+p{{max-width:70ch;margin:0 0 12px}}
+.lede{{color:var(--mute)}}
+.keys{{display:flex;flex-wrap:wrap;gap:8px 16px;margin:16px 0 8px}}
+.key{{display:inline-flex;align-items:center;gap:8px;font-weight:600}}
+.key::before{{content:"";width:26px;height:8px;border-radius:4px;background:var(--c)}}
+.red{{--c:var(--red)}}.blue{{--c:var(--blue)}}.amber{{--c:var(--amber)}}.green{{--c:var(--green)}}.ink{{--c:var(--ink)}}
+.scroll{{overflow-x:auto}}
+figure{{margin:8px 0 0}}
+figure svg{{display:block;width:100%;min-width:660px;max-width:980px;height:auto;margin:0 auto}}
+figcaption{{color:var(--mute);font-size:14px;margin-top:8px;text-align:center}}
+svg text{{font-family:Figtree,system-ui,sans-serif;font-size:12px}}
+.pcb{{fill:var(--pcb)}}.can{{fill:#c9ccd1;stroke:#8d939c}}.can-t{{fill:#2b2f36;font-weight:800;font-size:14px}}.can-t.small{{font-size:11px;font-weight:600}}
+.usb{{fill:#b8bcc3;stroke:#7d838c}}
+.hole{{fill:#d4b45c;stroke:#8a6d1e}}.pin-n{{fill:#f2f4f7;font-size:11px;font-weight:600}}
+.lead{{stroke:var(--line);stroke-width:2}}
+rect.tag{{fill:var(--c);stroke:var(--c);stroke-width:1.5}}
+text.tag.t{{fill:#fff;font-weight:600}}
+.amber text.tag.t,text.tag.amber.t{{fill:#1a1300}}
+rect.tag.ink{{fill:var(--ink)}}text.tag.ink.t{{fill:var(--bg)}}
+rect.tag.planned{{fill:var(--bg)}}text.tag.planned.t{{fill:var(--ink)}}
+rect.tag.rail{{fill:none;stroke:var(--mute)}}text.tag.rail.t{{fill:var(--ink)}}
+rect.tag.res{{fill:none;stroke:var(--line);stroke-dasharray:3 3}}text.tag.res.t{{fill:var(--mute)}}
+rect.tag.free{{fill:none;stroke:var(--line)}}text.tag.free.t{{fill:var(--mute)}}
+.cards{{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:18px}}
+.card{{border-top:6px solid var(--c);padding-top:10px}}
+.card table{{width:100%;border-collapse:collapse;font-size:15px}}
+.card td{{padding:5px 0;border-bottom:1px solid var(--line);vertical-align:top}}
+.card td:first-child{{font-weight:600;width:42%;padding-right:10px}}
+.power{{list-style:none;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:0}}
+.power li{{flex:1 1 140px;display:flex;flex-direction:column;padding:12px 18px 12px 0;border-top:6px solid var(--ink);position:relative}}
+.power li:not(:last-child)::after{{content:"";position:absolute;top:-11px;right:4px;border:8px solid transparent;border-left:10px solid var(--ink)}}
+.power span{{color:var(--mute);font-size:14px}}
+.warn{{border:3px solid var(--red);padding:14px 18px;margin:16px 0}}
+.notes li{{margin-bottom:6px;max-width:75ch}}
+.alt{{background:light-dark(#f3f4f6,#151a22)}}
+</style>
+</head>
+<body>
+<main>
+<section class="band">
+<h1>HL2 host wiring</h1>
+<p class="lede">Every header pin of the ESP32-S3 dev board and what it connects to: {used} GPIOs in use, from the firmware's own defaults. Parts marked * are wired for the board but not yet driven by the firmware.</p>
+{warn_html}
+<div class="keys">{legend}<span class="key" style="--c:transparent;outline:1.5px solid var(--ink);outline-offset:-1px;border-radius:4px;padding:0 6px">* planned</span></div>
+<div class="scroll"><figure>
+{svg_board(pins)}
+<figcaption>Header order of the ESP32-S3-DevKitC-1, which most N16R8 clones copy: check it against your board's silkscreen.</figcaption>
+</figure></div>
+</section>
+<section class="band alt">
+<h2>Module by module</h2>
+<div class="cards">
+{module_cards(k, x, encs)}
+</div>
+</section>
+<section class="band">
+<h2>Power from the station supply</h2>
+<ol class="power">{power}</ol>
+<ul class="notes">
+<li>Power every module and both expanders from 3.3 V, so no pin ever sees 5 V. Only the amplifier runs from 5 V.</li>
+<li>The Schottky diode into the dev board's 5V pin stops the 5 V rail from back-feeding the PC when USB is plugged in.</li>
+<li>Encoders need no resistors: the firmware turns on the ESP32's internal pull-ups. Use bare EC11s, not modules with their own pull-ups.</li>
+<li>I2C needs one set of 4.7 k pull-ups to 3.3 V; most expander modules already carry them.</li>
+<li>GPIO 0, 19, 20, 45 and 46 are left free on purpose: they affect boot or the native USB port.</li>
+</ul>
+</section>
+</main>
+</body>
+</html>
+"""
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--check", action="store_true", help="fail if the page is out of date or the plan has problems")
+    a = ap.parse_args()
+    k, x, encs, pins = plan()
+    text = page(k, x, encs, pins)
+    probs = problems(pins)
+    for p in probs:
+        print("pin problem:", p, file=sys.stderr)
+    if a.check:
+        if not OUT.exists() or OUT.read_text() != text:
+            print(f"{OUT.relative_to(ROOT)} is out of date: run python3 -I tools/wiring_page.py", file=sys.stderr)
+            return 1
+        return 1 if probs else 0
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_text(text)
+    print(f"wrote {OUT.relative_to(ROOT)}: {len({p[0] for p in pins})} GPIOs, {len(probs)} problem(s)")
+    return 1 if probs else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

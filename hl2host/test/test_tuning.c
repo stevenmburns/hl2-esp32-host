@@ -2,6 +2,7 @@
 #include <string.h>
 #include <stdlib.h>
 
+#include "../main/pins.h"
 #include "../main/tuning.h"
 
 static int failures;
@@ -210,8 +211,30 @@ static void test_knob(void)
     CHECK(tuning_knob(0, 2000000000, 2, -60, 0) == 0); // no overflow
 }
 
+static int reports;
+static void count_report(const pin_use_t *a, const pin_use_t *b)
+{
+    (void)a;
+    (void)b;
+    reports++;
+}
+
+static void test_pins(void)
+{
+    const pin_use_t ok[] = {{4, "a"}, {5, "b"}, {-1, "unused"}, {-1, "unused too"}, {48, "led"}, {0, "sw"}};
+    CHECK(pins_check(ok, 6, count_report) == 0 && reports == 0);
+    const pin_use_t dup[] = {{4, "a"}, {6, "sda"}, {5, "b"}, {6, "sw"}, {6, "third"}};
+    CHECK(pins_check(dup, 5, count_report) == 3 && reports == 3); // 3 pairs on GPIO 6
+    reports = 0;
+    const pin_use_t bad[] = {{26, "flash"}, {37, "psram"}, {43, "tx"}, {44, "rx"}, {45, "strap"}, {49, "none"},
+                             {22, "none"},  {38, "fine"},  {46, "fine"}, {21, "fine"}};
+    CHECK(pins_check(bad, 10, NULL) == 7);
+    CHECK(pins_check(bad, 10, count_report) == 7 && reports == 7);
+}
+
 int main(void)
 {
+    test_pins();
     test_bands();
     test_knob();
     test_button();

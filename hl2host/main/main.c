@@ -9,6 +9,8 @@
 #include "encoder.h"
 #include "ftx_board_bench.h"
 #include "ftx_task.h"
+#include "iox.h"
+#include "pins.h"
 #include "web.h"
 #include "esp_timer.h"
 #include "resamp.h"
@@ -191,23 +193,82 @@ static void on_band_turn(int32_t detents)
     }
 }
 
+// With nearly every GPIO in use, check the menuconfig pin plan at boot.
+static void report_pin(const pin_use_t *a, const pin_use_t *b)
+{
+    if (b) {
+        ESP_LOGE(TAG, "pin conflict: GPIO%d is both %s and %s", a->gpio, a->what, b->what);
+    } else {
+        ESP_LOGE(TAG, "GPIO%d (%s) is reserved on the ESP32-S3 N16R8", a->gpio, a->what);
+    }
+}
+
+#ifndef CONFIG_HL2_IOX
+#define CONFIG_HL2_I2C_PIN_SDA (-1)
+#define CONFIG_HL2_I2C_PIN_SCL (-1)
+#define CONFIG_HL2_IOX_PIN_INT (-1)
+#endif
+#define ENC_PINS(SYM, label)                                                                              \
+    {CONFIG_HL2_##SYM##_ENC_PIN_A, label " encoder A"}, {CONFIG_HL2_##SYM##_ENC_PIN_B, label " encoder B"}, \
+        {CONFIG_HL2_##SYM##_ENC_PIN_SW, label " encoder switch"}
+
+static void check_pins(void)
+{
+    const pin_use_t uses[] = {
+        {CONFIG_HL2_LCD_PIN_SCLK, "display SCLK"},
+        {CONFIG_HL2_LCD_PIN_MOSI, "display MOSI"},
+        {CONFIG_HL2_LCD_PIN_CS, "display CS"},
+        {CONFIG_HL2_LCD_PIN_DC, "display DC"},
+        {CONFIG_HL2_LCD_PIN_RST, "display RST"},
+        {CONFIG_HL2_I2S_PIN_BCLK, "I2S BCLK"},
+        {CONFIG_HL2_I2S_PIN_WS, "I2S WS"},
+        {CONFIG_HL2_I2S_PIN_DOUT, "I2S data out"},
+        {CONFIG_HL2_ENC_PIN_A, "tuning encoder A"},
+        {CONFIG_HL2_ENC_PIN_B, "tuning encoder B"},
+        {CONFIG_HL2_ENC_PIN_SW, "tuning encoder switch"},
+#ifdef CONFIG_HL2_VOL_ENC
+        ENC_PINS(VOL, "volume"),
+#endif
+#ifdef CONFIG_HL2_GAIN_ENC
+        ENC_PINS(GAIN, "RF gain"),
+#endif
+#ifdef CONFIG_HL2_BAND_ENC
+        ENC_PINS(BAND, "band"),
+#endif
+        {CONFIG_HL2_I2C_PIN_SDA, "I2C SDA"},
+        {CONFIG_HL2_I2C_PIN_SCL, "I2C SCL"},
+        {CONFIG_HL2_IOX_PIN_INT, "expander INT"},
+    };
+    int n = pins_check(uses, (int)(sizeof(uses) / sizeof(uses[0])), report_pin);
+    if (n) {
+        ESP_LOGE(TAG, "%d pin problem(s): fix them in menuconfig -> HL2 host hardware", n);
+    }
+}
+
 static void start_encoders(void)
 {
-    const encoder_pins_t tune_pins = {CONFIG_HL2_ENC_PIN_A, CONFIG_HL2_ENC_PIN_B, CONFIG_HL2_ENC_PIN_SW,
+    const encoder_pins_t tune_pins = {
+        .pin_a = CONFIG_HL2_ENC_PIN_A,
+        .pin_b = CONFIG_HL2_ENC_PIN_B,
+        .pin_sw = CONFIG_HL2_ENC_PIN_SW,
+        .sw_iox_bit = IOX_IN_SW_TUNE,
 #ifdef CONFIG_HL2_ENC_REVERSE
-                                      true,
-#else
-                                      false,
+        .reverse = true,
 #endif
-                                      "tuning"};
+        .name = "tuning",
+    };
     const encoder_cb_t tune = {.on_turn = on_turn, .on_click = on_click, .on_long = on_long};
     if (encoder_add(&tune_pins, &tune) != ESP_OK) {
         ESP_LOGE(TAG, "tuning encoder init failed; tuning is fixed");
     }
 #define ADD_ENC(SYM, label, ...)                                                                        \
     do {                                                                                              \
-        const encoder_pins_t p = {CONFIG_HL2_##SYM##_ENC_PIN_A, CONFIG_HL2_##SYM##_ENC_PIN_B,         \
-                                  CONFIG_HL2_##SYM##_ENC_PIN_SW, IS_REVERSE_##SYM, label};           \
+        const encoder_pins_t p = {.pin_a = CONFIG_HL2_##SYM##_ENC_PIN_A,                              \
+                                  .pin_b = CONFIG_HL2_##SYM##_ENC_PIN_B,                              \
+                                  .pin_sw = CONFIG_HL2_##SYM##_ENC_PIN_SW,                            \
+                                  .sw_iox_bit = IOX_IN_SW_##SYM,                                      \
+                                  .reverse = IS_REVERSE_##SYM,                                        \
+                                  .name = label};                                                     \
         const encoder_cb_t c = {__VA_ARGS__};                                                         \
         if (encoder_add(&p, &c) != ESP_OK) {                                                          \
             ESP_LOGE(TAG, "%s encoder init failed", label);                                           \
@@ -339,6 +400,11 @@ static void on_stats(const hl2_stream_stats_t *s)
 void app_main(void)
 {
     ftx_board_bench_run(); // only with CONFIG_HL2_FTX_BOARD_BENCH
+    check_pins();
+    // Expanders first: the display's reset line is on one of them.
+    if (iox_init() != ESP_OK) {
+        ESP_LOGE(TAG, "I2C bus init failed; no encoder switches, display uses its software reset");
+    }
     // The display is optional: the radio keeps working without it.
     if (ui_init() != ESP_OK) {
         ESP_LOGE(TAG, "display init failed; continuing without it");
@@ -362,6 +428,7 @@ void app_main(void)
     drift_ctl_init(&s_drift, AUDIO_OUT_RATE, AUDIO_OUT_TARGET_FILL, AUDIO_DRIFT_AVG_S, AUDIO_DRIFT_SETTLE_S,
                        AUDIO_DRIFT_LIMIT_PPM);
     s_audio_ok = audio_out_start() == ESP_OK;
+    iox_set_output(IOX_OUT_AMP_EN, s_audio_ok); // the amplifier powers up on; off if there is no audio
     if (!s_audio_ok) {
         ESP_LOGE(TAG, "audio output init failed; continuing without it");
     }

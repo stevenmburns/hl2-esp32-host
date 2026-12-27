@@ -6,6 +6,7 @@
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "iox.h"
 #include "sdkconfig.h"
 #include "tuning.h"
 
@@ -70,11 +71,18 @@ esp_err_t encoder_add(const encoder_pins_t *pins, const encoder_cb_t *cb)
     tuning_detent_init(&e->det, CONFIG_HL2_ENC_COUNTS_PER_DETENT, 0);
     tuning_btn_init(&e->btn, POLL_MS, BUTTON_STABLE_POLLS, ENCODER_LONG_MS);
     s_n++;
-    ESP_LOGI(TAG, "%s: A=GPIO%d B=GPIO%d SW=GPIO%d", pins->name, a, b, pins->pin_sw);
+    if (pins->pin_sw >= 0) {
+        ESP_LOGI(TAG, "%s: A=GPIO%d B=GPIO%d SW=GPIO%d", pins->name, a, b, pins->pin_sw);
+    } else if (pins->sw_iox_bit >= 0) {
+        ESP_LOGI(TAG, "%s: A=GPIO%d B=GPIO%d SW=expander P%d%s", pins->name, a, b, pins->sw_iox_bit,
+                 iox_in_ok() ? "" : " (expander missing: no switch)");
+    } else {
+        ESP_LOGI(TAG, "%s: A=GPIO%d B=GPIO%d, no switch", pins->name, a, b);
+    }
     return ESP_OK;
 }
 
-static void poll(enc_t *e)
+static void poll(enc_t *e, uint8_t iox_in)
 {
     int count;
     if (pcnt_unit_get_count(e->unit, &count) == ESP_OK) {
@@ -83,11 +91,15 @@ static void poll(enc_t *e)
             e->cb.on_turn(n);
         }
     }
-    if (e->pins.pin_sw < 0) {
+    int level; // switch closes to ground: 0 = pressed
+    if (e->pins.pin_sw >= 0) {
+        level = gpio_get_level(e->pins.pin_sw);
+    } else if (e->pins.sw_iox_bit >= 0) {
+        level = (iox_in >> e->pins.sw_iox_bit) & 1;
+    } else {
         return;
     }
-    // Switch closes to ground: 0 = pressed.
-    tuning_btn_event_t ev = tuning_btn_update(&e->btn, gpio_get_level(e->pins.pin_sw));
+    tuning_btn_event_t ev = tuning_btn_update(&e->btn, level);
     if (ev == TUNING_BTN_CLICK && e->cb.on_click) {
         e->cb.on_click();
     } else if (ev == TUNING_BTN_LONG && e->cb.on_long) {
@@ -100,8 +112,9 @@ static void encoder_task(void *arg)
     (void)arg;
     for (;;) {
         vTaskDelay(pdMS_TO_TICKS(POLL_MS));
+        uint8_t iox_in = iox_read_inputs(); // one I2C read (if anything changed) for all switches
         for (int i = 0; i < s_n; i++) {
-            poll(&s_enc[i]);
+            poll(&s_enc[i], iox_in);
         }
     }
 }

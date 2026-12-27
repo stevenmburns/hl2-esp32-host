@@ -14,8 +14,12 @@ menu "HL2 host hardware"
             int "DC GPIO"
             default 9
         config HL2_LCD_PIN_RST
-            int "RST GPIO"
-            default 14
+            int "RST GPIO, -1 for the output expander"
+            default -1
+            help
+                -1: reset through the output expander (P0), which frees a
+                GPIO. With no expander fitted, -1 uses the panel's software
+                reset, which also works.
         config HL2_LCD_SPI_MHZ
             int "SPI clock (MHz)"
             range 1 80
@@ -66,8 +70,10 @@ menu "HL2 host hardware"
             int "B (DT) GPIO"
             default 5
         config HL2_ENC_PIN_SW
-            int "Push switch (SW) GPIO"
-            default 6
+            int "Push switch (SW) GPIO, -1 for the input expander"
+            default -1
+            help
+                -1: the switch is on the input expander (P0).
         config HL2_ENC_COUNTS_PER_DETENT
             int "Quadrature counts per detent (all encoders)"
             range 1 8
@@ -99,9 +105,11 @@ menu "HL2 host hardware"
             depends on HL2_VOL_ENC
             default 2
         config HL2_VOL_ENC_PIN_SW
-            int "Push switch (SW) GPIO, -1 for none"
+            int "Push switch (SW) GPIO, -1 for the input expander"
             depends on HL2_VOL_ENC
-            default 7
+            default -1
+            help
+                -1: the switch is on the input expander (P1).
         config HL2_VOL_ENC_REVERSE
             bool "Reverse direction"
             depends on HL2_VOL_ENC
@@ -125,9 +133,11 @@ menu "HL2 host hardware"
             depends on HL2_GAIN_ENC
             default 13
         config HL2_GAIN_ENC_PIN_SW
-            int "Push switch (SW) GPIO, -1 for none"
+            int "Push switch (SW) GPIO, -1 for the input expander"
             depends on HL2_GAIN_ENC
-            default 15
+            default -1
+            help
+                -1: the switch is on the input expander (P2).
         config HL2_GAIN_ENC_REVERSE
             bool "Reverse direction"
             depends on HL2_GAIN_ENC
@@ -145,19 +155,56 @@ menu "HL2 host hardware"
         config HL2_BAND_ENC_PIN_A
             int "A (CLK) GPIO"
             depends on HL2_BAND_ENC
-            default 16
+            default 14
         config HL2_BAND_ENC_PIN_B
             int "B (DT) GPIO"
             depends on HL2_BAND_ENC
-            default 17
+            default 47
         config HL2_BAND_ENC_PIN_SW
-            int "Push switch (SW) GPIO, -1 for none"
+            int "Push switch (SW) GPIO, -1 for the input expander"
             depends on HL2_BAND_ENC
-            default 18
+            default -1
+            help
+                -1: the switch is on the input expander (P3).
         config HL2_BAND_ENC_REVERSE
             bool "Reverse direction"
             depends on HL2_BAND_ENC
             default n
+    endmenu
+
+    menu "I/O expanders (2 x PCA8574 on I2C)"
+        config HL2_IOX
+            bool "Fitted"
+            default y
+            help
+                One PCA8574 (or PCF8574) for inputs: the four encoder push
+                switches on P0-P3 (tuning, volume, RF gain, band). One for
+                outputs: P0 display reset, P1 W5500 reset, P2 amplifier
+                enable. Their INT pins are wired together. If a chip does
+                not answer at start-up the radio runs without it.
+        config HL2_I2C_PIN_SDA
+            int "SDA GPIO"
+            depends on HL2_IOX
+            default 6
+        config HL2_I2C_PIN_SCL
+            int "SCL GPIO"
+            depends on HL2_IOX
+            default 38
+        config HL2_IOX_PIN_INT
+            int "INT GPIO (both chips), -1 to poll"
+            depends on HL2_IOX
+            default 3
+        config HL2_IOX_IN_ADDR
+            hex "Input expander address"
+            depends on HL2_IOX
+            default 0x20
+            help
+                0x20-0x27 for a PCA8574 or PCF8574 (A2-A0 = 000-111);
+                0x38-0x3F for the A versions.
+        config HL2_IOX_OUT_ADDR
+            hex "Output expander address"
+            depends on HL2_IOX
+            default 0x21
     endmenu
 
     menu "Receiver"

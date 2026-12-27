@@ -2,143 +2,327 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>HL2 host — ESP32-S3 wiring</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HL2 host wiring</title>
+<meta name="claude:search" content="Wiring diagram for an ESP32-S3 Hermes-Lite 2 host: a pinout of the dev board with every header pin labelled by the module it connects to, colour coded like a transit map. Below it, one card per module lists its pins and where each goes, plus the 13.8 V power chain. Also called a pinout, pin map or hookup guide.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
-  @page { size: letter; margin: 0.4in; }
-  * { box-sizing: border-box; }
-  body { font: 10pt/1.3 "Helvetica Neue", Arial, sans-serif; color: #111; margin: 0; }
-  header { display: flex; justify-content: space-between; align-items: baseline;
-           border-bottom: 2px solid #111; padding-bottom: 4px; margin-bottom: 10px; }
-  h1 { font-size: 16pt; margin: 0; }
-  header .meta { font-size: 8.5pt; color: #555; }
-  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; }
-  section { break-inside: avoid; border: 1px solid #bbb; border-radius: 4px; padding: 6px 8px 8px; }
-  section.wide { grid-column: 1 / -1; }
-  h2 { font-size: 11pt; margin: 0 0 2px; }
-  h2 .n { display: inline-block; width: 1.4em; height: 1.4em; line-height: 1.4em; text-align: center;
-          border-radius: 50%; background: #111; color: #fff; font-size: 9pt; margin-right: 4px; }
-  .when { font-size: 8.5pt; color: #555; margin: 0 0 5px; }
-  table { border-collapse: collapse; width: 100%; }
-  th, td { text-align: left; padding: 1px 5px; border-bottom: 1px solid #ddd; vertical-align: top; }
-  th { font-size: 8.5pt; text-transform: uppercase; letter-spacing: .03em; color: #444; border-bottom: 1.5px solid #888; }
-  td.pin { font-family: Menlo, Consolas, monospace; font-weight: 700; white-space: nowrap; }
-  td.pwr { color: #a00; } td.gnd { color: #555; }
-  .check { width: 14px; }
-  .check::before { content: ""; display: inline-block; width: 9px; height: 9px; border: 1px solid #555; }
-  .note { font-size: 8.5pt; margin: 5px 0 0; }
-  .warn { background: #fff4d6; border-left: 3px solid #d89b00; padding: 3px 6px; }
-  .or { font-size: 8.5pt; font-weight: 700; color: #555; margin: 6px 0 2px; }
-  ul { margin: 4px 0 0; padding-left: 16px; }
-  li { margin: 2px 0; }
-  .diagram { font-family: Menlo, Consolas, monospace; font-size: 8pt; line-height: 1.15; margin: 4px 0 0; white-space: pre; }
-  .pinmap { columns: 2; font-size: 8.5pt; margin: 2px 0 0; padding: 0; list-style: none; }
-  .pinmap li { margin: 0; }
-  .pinmap b { font-family: Menlo, Consolas, monospace; display: inline-block; width: 6.5em; }
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e1116);--ink:light-dark(#111,#e8eaee);--mute:light-dark(#5b6270,#9aa3b2);--line:light-dark(#d9dce2,#2a303a);
+--red:#e6261f;--blue:#0a5cff;--amber:#ffb400;--green:#00a05a;--pcb:light-dark(#1d6b45,#174d34)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+main{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(32px,5vw,50px);line-height:1.05;font-weight:800;margin:0 0 10px}
+h2{font-size:24px;margin:0 0 14px}
+h3{font-size:17px;margin:0 0 8px}
+p{max-width:70ch;margin:0 0 12px}
+.lede{color:var(--mute)}
+.keys{display:flex;flex-wrap:wrap;gap:8px 16px;margin:16px 0 8px}
+.key{display:inline-flex;align-items:center;gap:8px;font-weight:600}
+.key::before{content:"";width:26px;height:8px;border-radius:4px;background:var(--c)}
+.red{--c:var(--red)}.blue{--c:var(--blue)}.amber{--c:var(--amber)}.green{--c:var(--green)}.ink{--c:var(--ink)}
+.scroll{overflow-x:auto}
+figure{margin:8px 0 0}
+figure svg{display:block;width:100%;min-width:660px;max-width:980px;height:auto;margin:0 auto}
+figcaption{color:var(--mute);font-size:14px;margin-top:8px;text-align:center}
+svg text{font-family:Figtree,system-ui,sans-serif;font-size:12px}
+.pcb{fill:var(--pcb)}.can{fill:#c9ccd1;stroke:#8d939c}.can-t{fill:#2b2f36;font-weight:800;font-size:14px}.can-t.small{font-size:11px;font-weight:600}
+.usb{fill:#b8bcc3;stroke:#7d838c}
+.hole{fill:#d4b45c;stroke:#8a6d1e}.pin-n{fill:#f2f4f7;font-size:11px;font-weight:600}
+.lead{stroke:var(--line);stroke-width:2}
+rect.tag{fill:var(--c);stroke:var(--c);stroke-width:1.5}
+text.tag.t{fill:#fff;font-weight:600}
+.amber text.tag.t,text.tag.amber.t{fill:#1a1300}
+rect.tag.ink{fill:var(--ink)}text.tag.ink.t{fill:var(--bg)}
+rect.tag.planned{fill:var(--bg)}text.tag.planned.t{fill:var(--ink)}
+rect.tag.rail{fill:none;stroke:var(--mute)}text.tag.rail.t{fill:var(--ink)}
+rect.tag.res{fill:none;stroke:var(--line);stroke-dasharray:3 3}text.tag.res.t{fill:var(--mute)}
+rect.tag.free{fill:none;stroke:var(--line)}text.tag.free.t{fill:var(--mute)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:18px}
+.card{border-top:6px solid var(--c);padding-top:10px}
+.card table{width:100%;border-collapse:collapse;font-size:15px}
+.card td{padding:5px 0;border-bottom:1px solid var(--line);vertical-align:top}
+.card td:first-child{font-weight:600;width:42%;padding-right:10px}
+.power{list-style:none;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:0}
+.power li{flex:1 1 140px;display:flex;flex-direction:column;padding:12px 18px 12px 0;border-top:6px solid var(--ink);position:relative}
+.power li:not(:last-child)::after{content:"";position:absolute;top:-11px;right:4px;border:8px solid transparent;border-left:10px solid var(--ink)}
+.power span{color:var(--mute);font-size:14px}
+.warn{border:3px solid var(--red);padding:14px 18px;margin:16px 0}
+.notes li{margin-bottom:6px;max-width:75ch}
+.alt{background:light-dark(#f3f4f6,#151a22)}
 </style>
 </head>
 <body>
-<header>
-  <h1>HL2 host — ESP32-S3 wiring</h1>
-  <span class="meta">N16R8 dev board · all logic is 3.3 V · wire with USB unplugged</span>
-</header>
+<main>
+<section class="band">
+<h1>HL2 host wiring</h1>
+<p class="lede">Every header pin of the ESP32-S3 dev board and what it connects to: 25 GPIOs in use, from the firmware's own defaults. Parts marked * are wired for the board but not yet driven by the firmware.</p>
 
-<div class="grid">
-
-<section>
-  <h2><span class="n">1</span>Round display (GC9A01)</h2>
-  <p class="when">1.28" 240×240, SPI. Keep wires under ~15 cm (40 MHz).</p>
-  <table>
-    <tr><th class="check"></th><th>Display</th><th>ESP32-S3</th></tr>
-    <tr><td class="check"></td><td>VCC</td><td class="pin pwr">3V3</td></tr>
-    <tr><td class="check"></td><td>GND</td><td class="pin gnd">GND</td></tr>
-    <tr><td class="check"></td><td>SCL</td><td class="pin">GPIO12</td></tr>
-    <tr><td class="check"></td><td>SDA</td><td class="pin">GPIO11</td></tr>
-    <tr><td class="check"></td><td>CS</td><td class="pin">GPIO10</td></tr>
-    <tr><td class="check"></td><td>DC</td><td class="pin">GPIO9</td></tr>
-    <tr><td class="check"></td><td>RST</td><td class="pin">GPIO14</td></tr>
-  </table>
+<div class="keys"><span class="key red">Displays</span><span class="key blue">W5500 Ethernet</span><span class="key amber">Audio</span><span class="key green">Encoders</span><span class="key ink">I2C expanders</span><span class="key" style="--c:transparent;outline:1.5px solid var(--ink);outline-offset:-1px;border-radius:4px;padding:0 6px">* planned</span></div>
+<div class="scroll"><figure>
+<svg viewBox="0 0 588 738" role="img" aria-label="ESP32-S3 dev board pinout with each header pin labelled by what it connects to">
+<rect class="pcb" x="210" y="10" width="150" height="718" rx="10"/>
+<rect class="can" x="238" y="22" width="94" height="70" rx="4"/>
+<text class="can-t" x="285.0" y="54" text-anchor="middle">ESP32-S3</text>
+<text class="can-t small" x="285.0" y="72" text-anchor="middle">N16R8</text>
+<rect class="usb" x="240" y="712" width="34" height="20" rx="3"/>
+<text class="pin-n" x="257" y="706" text-anchor="middle">UART</text>
+<rect class="usb" x="298" y="712" width="34" height="20" rx="3"/>
+<text class="pin-n" x="315" y="706" text-anchor="middle">USB</text>
+<circle class="hole" cx="228" cy="124" r="6"/>
+<text class="pin-n" x="240" y="128" text-anchor="start">3V3</text>
+<line class="lead" x1="228" y1="124" x2="196" y2="124"/>
+<rect class="tag rail" x="0" y="114" width="196" height="20" rx="10"/>
+<text class="tag rail t" x="98.0" y="128" text-anchor="middle">3.3 V</text>
+<circle class="hole" cx="228" cy="150" r="6"/>
+<text class="pin-n" x="240" y="154" text-anchor="start">3V3</text>
+<line class="lead" x1="228" y1="150" x2="196" y2="150"/>
+<rect class="tag rail" x="0" y="140" width="196" height="20" rx="10"/>
+<text class="tag rail t" x="98.0" y="154" text-anchor="middle">3.3 V</text>
+<circle class="hole" cx="228" cy="176" r="6"/>
+<text class="pin-n" x="240" y="180" text-anchor="start">RST</text>
+<line class="lead" x1="228" y1="176" x2="196" y2="176"/>
+<rect class="tag rail" x="0" y="166" width="196" height="20" rx="10"/>
+<text class="tag rail t" x="98.0" y="180" text-anchor="middle">reset (EN)</text>
+<circle class="hole" cx="228" cy="202" r="6"/>
+<text class="pin-n" x="240" y="206" text-anchor="start">4</text>
+<line class="lead" x1="228" y1="202" x2="196" y2="202"/>
+<rect class="tag green" x="0" y="192" width="196" height="20" rx="10"/>
+<text class="tag green t" x="98.0" y="206" text-anchor="middle">Tuning A</text>
+<circle class="hole" cx="228" cy="228" r="6"/>
+<text class="pin-n" x="240" y="232" text-anchor="start">5</text>
+<line class="lead" x1="228" y1="228" x2="196" y2="228"/>
+<rect class="tag green" x="0" y="218" width="196" height="20" rx="10"/>
+<text class="tag green t" x="98.0" y="232" text-anchor="middle">Tuning B</text>
+<circle class="hole" cx="228" cy="254" r="6"/>
+<text class="pin-n" x="240" y="258" text-anchor="start">6</text>
+<line class="lead" x1="228" y1="254" x2="196" y2="254"/>
+<rect class="tag ink" x="0" y="244" width="196" height="20" rx="10"/>
+<text class="tag ink t" x="98.0" y="258" text-anchor="middle">I2C SDA</text>
+<circle class="hole" cx="228" cy="280" r="6"/>
+<text class="pin-n" x="240" y="284" text-anchor="start">7</text>
+<line class="lead" x1="228" y1="280" x2="196" y2="280"/>
+<rect class="tag blue planned" x="0" y="270" width="196" height="20" rx="10"/>
+<text class="tag blue planned t" x="98.0" y="284" text-anchor="middle">W5500 INT *</text>
+<circle class="hole" cx="228" cy="306" r="6"/>
+<text class="pin-n" x="240" y="310" text-anchor="start">15</text>
+<line class="lead" x1="228" y1="306" x2="196" y2="306"/>
+<rect class="tag blue planned" x="0" y="296" width="196" height="20" rx="10"/>
+<text class="tag blue planned t" x="98.0" y="310" text-anchor="middle">W5500 CS *</text>
+<circle class="hole" cx="228" cy="332" r="6"/>
+<text class="pin-n" x="240" y="336" text-anchor="start">16</text>
+<line class="lead" x1="228" y1="332" x2="196" y2="332"/>
+<rect class="tag blue planned" x="0" y="322" width="196" height="20" rx="10"/>
+<text class="tag blue planned t" x="98.0" y="336" text-anchor="middle">W5500 MISO *</text>
+<circle class="hole" cx="228" cy="358" r="6"/>
+<text class="pin-n" x="240" y="362" text-anchor="start">17</text>
+<line class="lead" x1="228" y1="358" x2="196" y2="358"/>
+<rect class="tag blue planned" x="0" y="348" width="196" height="20" rx="10"/>
+<text class="tag blue planned t" x="98.0" y="362" text-anchor="middle">W5500 MOSI *</text>
+<circle class="hole" cx="228" cy="384" r="6"/>
+<text class="pin-n" x="240" y="388" text-anchor="start">18</text>
+<line class="lead" x1="228" y1="384" x2="196" y2="384"/>
+<rect class="tag blue planned" x="0" y="374" width="196" height="20" rx="10"/>
+<text class="tag blue planned t" x="98.0" y="388" text-anchor="middle">W5500 SCLK *</text>
+<circle class="hole" cx="228" cy="410" r="6"/>
+<text class="pin-n" x="240" y="414" text-anchor="start">8</text>
+<line class="lead" x1="228" y1="410" x2="196" y2="410"/>
+<rect class="tag green" x="0" y="400" width="196" height="20" rx="10"/>
+<text class="tag green t" x="98.0" y="414" text-anchor="middle">RF gain A</text>
+<circle class="hole" cx="228" cy="436" r="6"/>
+<text class="pin-n" x="240" y="440" text-anchor="start">3</text>
+<line class="lead" x1="228" y1="436" x2="196" y2="436"/>
+<rect class="tag ink" x="0" y="426" width="196" height="20" rx="10"/>
+<text class="tag ink t" x="98.0" y="440" text-anchor="middle">Expander INT (both)</text>
+<circle class="hole" cx="228" cy="462" r="6"/>
+<text class="pin-n" x="240" y="466" text-anchor="start">46</text>
+<line class="lead" x1="228" y1="462" x2="196" y2="462"/>
+<rect class="tag res" x="0" y="452" width="196" height="20" rx="10"/>
+<text class="tag res t" x="98.0" y="466" text-anchor="middle">strap: boot mode</text>
+<circle class="hole" cx="228" cy="488" r="6"/>
+<text class="pin-n" x="240" y="492" text-anchor="start">9</text>
+<line class="lead" x1="228" y1="488" x2="196" y2="488"/>
+<rect class="tag red" x="0" y="478" width="196" height="20" rx="10"/>
+<text class="tag red t" x="98.0" y="492" text-anchor="middle">Display DC (both)</text>
+<circle class="hole" cx="228" cy="514" r="6"/>
+<text class="pin-n" x="240" y="518" text-anchor="start">10</text>
+<line class="lead" x1="228" y1="514" x2="196" y2="514"/>
+<rect class="tag red" x="0" y="504" width="196" height="20" rx="10"/>
+<text class="tag red t" x="98.0" y="518" text-anchor="middle">Display 1 CS</text>
+<circle class="hole" cx="228" cy="540" r="6"/>
+<text class="pin-n" x="240" y="544" text-anchor="start">11</text>
+<line class="lead" x1="228" y1="540" x2="196" y2="540"/>
+<rect class="tag red" x="0" y="530" width="196" height="20" rx="10"/>
+<text class="tag red t" x="98.0" y="544" text-anchor="middle">Display SDA (both)</text>
+<circle class="hole" cx="228" cy="566" r="6"/>
+<text class="pin-n" x="240" y="570" text-anchor="start">12</text>
+<line class="lead" x1="228" y1="566" x2="196" y2="566"/>
+<rect class="tag red" x="0" y="556" width="196" height="20" rx="10"/>
+<text class="tag red t" x="98.0" y="570" text-anchor="middle">Display SCL (both)</text>
+<circle class="hole" cx="228" cy="592" r="6"/>
+<text class="pin-n" x="240" y="596" text-anchor="start">13</text>
+<line class="lead" x1="228" y1="592" x2="196" y2="592"/>
+<rect class="tag green" x="0" y="582" width="196" height="20" rx="10"/>
+<text class="tag green t" x="98.0" y="596" text-anchor="middle">RF gain B</text>
+<circle class="hole" cx="228" cy="618" r="6"/>
+<text class="pin-n" x="240" y="622" text-anchor="start">14</text>
+<line class="lead" x1="228" y1="618" x2="196" y2="618"/>
+<rect class="tag green" x="0" y="608" width="196" height="20" rx="10"/>
+<text class="tag green t" x="98.0" y="622" text-anchor="middle">Band A</text>
+<circle class="hole" cx="228" cy="644" r="6"/>
+<text class="pin-n" x="240" y="648" text-anchor="start">5V</text>
+<line class="lead" x1="228" y1="644" x2="196" y2="644"/>
+<rect class="tag rail" x="0" y="634" width="196" height="20" rx="10"/>
+<text class="tag rail t" x="98.0" y="648" text-anchor="middle">5 V in</text>
+<circle class="hole" cx="228" cy="670" r="6"/>
+<text class="pin-n" x="240" y="674" text-anchor="start">GND</text>
+<line class="lead" x1="228" y1="670" x2="196" y2="670"/>
+<rect class="tag rail" x="0" y="660" width="196" height="20" rx="10"/>
+<text class="tag rail t" x="98.0" y="674" text-anchor="middle">ground</text>
+<circle class="hole" cx="342" cy="124" r="6"/>
+<text class="pin-n" x="330" y="128" text-anchor="end">GND</text>
+<line class="lead" x1="342" y1="124" x2="374" y2="124"/>
+<rect class="tag rail" x="374" y="114" width="196" height="20" rx="10"/>
+<text class="tag rail t" x="472.0" y="128" text-anchor="middle">ground</text>
+<circle class="hole" cx="342" cy="150" r="6"/>
+<text class="pin-n" x="330" y="154" text-anchor="end">43</text>
+<line class="lead" x1="342" y1="150" x2="374" y2="150"/>
+<rect class="tag res" x="374" y="140" width="196" height="20" rx="10"/>
+<text class="tag res t" x="472.0" y="154" text-anchor="middle">console TX (CH343)</text>
+<circle class="hole" cx="342" cy="176" r="6"/>
+<text class="pin-n" x="330" y="180" text-anchor="end">44</text>
+<line class="lead" x1="342" y1="176" x2="374" y2="176"/>
+<rect class="tag res" x="374" y="166" width="196" height="20" rx="10"/>
+<text class="tag res t" x="472.0" y="180" text-anchor="middle">console RX (CH343)</text>
+<circle class="hole" cx="342" cy="202" r="6"/>
+<text class="pin-n" x="330" y="206" text-anchor="end">1</text>
+<line class="lead" x1="342" y1="202" x2="374" y2="202"/>
+<rect class="tag green" x="374" y="192" width="196" height="20" rx="10"/>
+<text class="tag green t" x="472.0" y="206" text-anchor="middle">Volume A</text>
+<circle class="hole" cx="342" cy="228" r="6"/>
+<text class="pin-n" x="330" y="232" text-anchor="end">2</text>
+<line class="lead" x1="342" y1="228" x2="374" y2="228"/>
+<rect class="tag green" x="374" y="218" width="196" height="20" rx="10"/>
+<text class="tag green t" x="472.0" y="232" text-anchor="middle">Volume B</text>
+<circle class="hole" cx="342" cy="254" r="6"/>
+<text class="pin-n" x="330" y="258" text-anchor="end">42</text>
+<line class="lead" x1="342" y1="254" x2="374" y2="254"/>
+<rect class="tag amber" x="374" y="244" width="196" height="20" rx="10"/>
+<text class="tag amber t" x="472.0" y="258" text-anchor="middle">Amp DIN</text>
+<circle class="hole" cx="342" cy="280" r="6"/>
+<text class="pin-n" x="330" y="284" text-anchor="end">41</text>
+<line class="lead" x1="342" y1="280" x2="374" y2="280"/>
+<rect class="tag amber" x="374" y="270" width="196" height="20" rx="10"/>
+<text class="tag amber t" x="472.0" y="284" text-anchor="middle">I2S WS (amp + mic)</text>
+<circle class="hole" cx="342" cy="306" r="6"/>
+<text class="pin-n" x="330" y="310" text-anchor="end">40</text>
+<line class="lead" x1="342" y1="306" x2="374" y2="306"/>
+<rect class="tag amber" x="374" y="296" width="196" height="20" rx="10"/>
+<text class="tag amber t" x="472.0" y="310" text-anchor="middle">I2S BCLK (amp + mic)</text>
+<circle class="hole" cx="342" cy="332" r="6"/>
+<text class="pin-n" x="330" y="336" text-anchor="end">39</text>
+<line class="lead" x1="342" y1="332" x2="374" y2="332"/>
+<rect class="tag amber planned" x="374" y="322" width="196" height="20" rx="10"/>
+<text class="tag amber planned t" x="472.0" y="336" text-anchor="middle">Mic SD *</text>
+<circle class="hole" cx="342" cy="358" r="6"/>
+<text class="pin-n" x="330" y="362" text-anchor="end">38</text>
+<line class="lead" x1="342" y1="358" x2="374" y2="358"/>
+<rect class="tag ink" x="374" y="348" width="196" height="20" rx="10"/>
+<text class="tag ink t" x="472.0" y="362" text-anchor="middle">I2C SCL</text>
+<circle class="hole" cx="342" cy="384" r="6"/>
+<text class="pin-n" x="330" y="388" text-anchor="end">37</text>
+<line class="lead" x1="342" y1="384" x2="374" y2="384"/>
+<rect class="tag res" x="374" y="374" width="196" height="20" rx="10"/>
+<text class="tag res t" x="472.0" y="388" text-anchor="middle">PSRAM</text>
+<circle class="hole" cx="342" cy="410" r="6"/>
+<text class="pin-n" x="330" y="414" text-anchor="end">36</text>
+<line class="lead" x1="342" y1="410" x2="374" y2="410"/>
+<rect class="tag res" x="374" y="400" width="196" height="20" rx="10"/>
+<text class="tag res t" x="472.0" y="414" text-anchor="middle">PSRAM</text>
+<circle class="hole" cx="342" cy="436" r="6"/>
+<text class="pin-n" x="330" y="440" text-anchor="end">35</text>
+<line class="lead" x1="342" y1="436" x2="374" y2="436"/>
+<rect class="tag res" x="374" y="426" width="196" height="20" rx="10"/>
+<text class="tag res t" x="472.0" y="440" text-anchor="middle">PSRAM</text>
+<circle class="hole" cx="342" cy="462" r="6"/>
+<text class="pin-n" x="330" y="466" text-anchor="end">0</text>
+<line class="lead" x1="342" y1="462" x2="374" y2="462"/>
+<rect class="tag res" x="374" y="452" width="196" height="20" rx="10"/>
+<text class="tag res t" x="472.0" y="466" text-anchor="middle">strap: BOOT button</text>
+<circle class="hole" cx="342" cy="488" r="6"/>
+<text class="pin-n" x="330" y="492" text-anchor="end">45</text>
+<line class="lead" x1="342" y1="488" x2="374" y2="488"/>
+<rect class="tag res" x="374" y="478" width="196" height="20" rx="10"/>
+<text class="tag res t" x="472.0" y="492" text-anchor="middle">strap: flash voltage</text>
+<circle class="hole" cx="342" cy="514" r="6"/>
+<text class="pin-n" x="330" y="518" text-anchor="end">48</text>
+<line class="lead" x1="342" y1="514" x2="374" y2="514"/>
+<rect class="tag res" x="374" y="504" width="196" height="20" rx="10"/>
+<text class="tag res t" x="472.0" y="518" text-anchor="middle">RGB LED</text>
+<circle class="hole" cx="342" cy="540" r="6"/>
+<text class="pin-n" x="330" y="544" text-anchor="end">47</text>
+<line class="lead" x1="342" y1="540" x2="374" y2="540"/>
+<rect class="tag green" x="374" y="530" width="196" height="20" rx="10"/>
+<text class="tag green t" x="472.0" y="544" text-anchor="middle">Band B</text>
+<circle class="hole" cx="342" cy="566" r="6"/>
+<text class="pin-n" x="330" y="570" text-anchor="end">21</text>
+<line class="lead" x1="342" y1="566" x2="374" y2="566"/>
+<rect class="tag red planned" x="374" y="556" width="196" height="20" rx="10"/>
+<text class="tag red planned t" x="472.0" y="570" text-anchor="middle">Display 2 CS *</text>
+<circle class="hole" cx="342" cy="592" r="6"/>
+<text class="pin-n" x="330" y="596" text-anchor="end">20</text>
+<line class="lead" x1="342" y1="592" x2="374" y2="592"/>
+<rect class="tag res" x="374" y="582" width="196" height="20" rx="10"/>
+<text class="tag res t" x="472.0" y="596" text-anchor="middle">native USB D+</text>
+<circle class="hole" cx="342" cy="618" r="6"/>
+<text class="pin-n" x="330" y="622" text-anchor="end">19</text>
+<line class="lead" x1="342" y1="618" x2="374" y2="618"/>
+<rect class="tag res" x="374" y="608" width="196" height="20" rx="10"/>
+<text class="tag res t" x="472.0" y="622" text-anchor="middle">native USB D-</text>
+<circle class="hole" cx="342" cy="644" r="6"/>
+<text class="pin-n" x="330" y="648" text-anchor="end">GND</text>
+<line class="lead" x1="342" y1="644" x2="374" y2="644"/>
+<rect class="tag rail" x="374" y="634" width="196" height="20" rx="10"/>
+<text class="tag rail t" x="472.0" y="648" text-anchor="middle">ground</text>
+<circle class="hole" cx="342" cy="670" r="6"/>
+<text class="pin-n" x="330" y="674" text-anchor="end">GND</text>
+<line class="lead" x1="342" y1="670" x2="374" y2="670"/>
+<rect class="tag rail" x="374" y="660" width="196" height="20" rx="10"/>
+<text class="tag rail t" x="472.0" y="674" text-anchor="middle">ground</text>
+</svg>
+<figcaption>Header order of the ESP32-S3-DevKitC-1, which most N16R8 clones copy: check it against your board's silkscreen.</figcaption>
+</figure></div>
 </section>
-
-<section>
-  <h2><span class="n">2</span>Tuning encoder (5-pin EC11)</h2>
-  <p class="when">Internal pull-ups are used: no resistors needed.</p>
-  <table>
-    <tr><th class="check"></th><th>Encoder</th><th>ESP32-S3</th></tr>
-    <tr><td class="check"></td><td>A (outer of the 3)</td><td class="pin">GPIO4</td></tr>
-    <tr><td class="check"></td><td>C (middle of the 3)</td><td class="pin gnd">GND</td></tr>
-    <tr><td class="check"></td><td>B (other outer)</td><td class="pin">GPIO5</td></tr>
-    <tr><td class="check"></td><td>Switch pin 1</td><td class="pin">GPIO6</td></tr>
-    <tr><td class="check"></td><td>Switch pin 2</td><td class="pin gnd">GND</td></tr>
-  </table>
-<p class="note">Pins: the side with <b>3 pins</b> is A–C–B (C in the middle); the side with <b>2 pins</b> is the push switch.</p>
-  <p class="note">Clockwise tunes down? Swap A and B (or flip the setting).</p>
-</section>
-
-<section>
-  <h2><span class="n">3</span>Ethernet (W5500)</h2>
-  <p class="when">SPI bus 2, separate from the display.</p>
-  <table>
-    <tr><th class="check"></th><th>W5500</th><th>ESP32-S3</th></tr>
-    <tr><td class="check"></td><td>VCC</td><td class="pin pwr">3V3 or 5V *</td></tr>
-    <tr><td class="check"></td><td>GND</td><td class="pin gnd">GND</td></tr>
-    <tr><td class="check"></td><td>SCLK</td><td class="pin">GPIO18</td></tr>
-    <tr><td class="check"></td><td>MOSI / DI</td><td class="pin">GPIO17</td></tr>
-    <tr><td class="check"></td><td>MISO / DO</td><td class="pin">GPIO16</td></tr>
-    <tr><td class="check"></td><td>CS / SCS</td><td class="pin">GPIO15</td></tr>
-    <tr><td class="check"></td><td>INT</td><td class="pin">GPIO7</td></tr>
-    <tr><td class="check"></td><td>RST</td><td class="pin">GPIO8</td></tr>
-  </table>
-  <p class="note warn">* Check the module: 3V3-only boards (e.g. "W5500 Lite") have no regulator; 5V only if it is marked 5V or has one.</p>
-</section>
-
-<section>
-  <h2><span class="n">4</span>Audio — wire <u>one</u> option</h2>
-  <p class="or">A · MAX98357A amp + INMP441 mic (speaker)</p>
-  <table>
-    <tr><th class="check"></th><th>Signal</th><th>ESP32-S3</th></tr>
-    <tr><td class="check"></td><td>Amp VIN</td><td class="pin pwr">5V</td></tr>
-    <tr><td class="check"></td><td>Mic VDD</td><td class="pin pwr">3V3</td></tr>
-    <tr><td class="check"></td><td>Amp GND, mic GND, mic L/R</td><td class="pin gnd">GND</td></tr>
-    <tr><td class="check"></td><td>Amp BCLK + mic SCK</td><td class="pin">GPIO40</td></tr>
-    <tr><td class="check"></td><td>Amp LRC + mic WS</td><td class="pin">GPIO41</td></tr>
-    <tr><td class="check"></td><td>Amp DIN</td><td class="pin">GPIO42</td></tr>
-    <tr><td class="check"></td><td>Mic SD</td><td class="pin">GPIO39</td></tr>
-  </table>
-  <p class="or">B · SGTL5000 codec (headphones + electret mic)</p>
-  <table>
-    <tr><th class="check"></th><th>Codec</th><th>ESP32-S3</th></tr>
-    <tr><td class="check"></td><td>3.3V / GND</td><td class="pin"><span class="pwr">3V3</span> / <span class="gnd">GND</span></td></tr>
-    <tr><td class="check"></td><td>BCLK</td><td class="pin">GPIO40</td></tr>
-    <tr><td class="check"></td><td>LRCLK</td><td class="pin">GPIO41</td></tr>
-    <tr><td class="check"></td><td>TX (data into codec)</td><td class="pin">GPIO42</td></tr>
-    <tr><td class="check"></td><td>RX (data from codec)</td><td class="pin">GPIO39</td></tr>
-    <tr><td class="check"></td><td>MCLK</td><td class="pin">GPIO38</td></tr>
-    <tr><td class="check"></td><td>SDA / SCL</td><td class="pin">GPIO1 / GPIO2</td></tr>
-  </table>
-  <p class="note">Electret: capsule to MIC + GND pads (codec supplies bias). PTT button later: GPIO21 to GND.</p>
-</section>
-
-<section class="wide">
-  <h2>Rules and reminders</h2>
-  <ul>
-    <li><b>Never use GPIO0, 3, 45, 46</b> (read at boot) · GPIO19/20 are USB · GPIO43/44 are the serial port · GPIO48 is the on-board RGB LED.</li>
-    <li>All grounds can share one GND rail on the breadboard. Nothing here takes 5 V on a signal pin.</li>
-    <li>Plug USB back into the same port as before (the one that shows up as <code>/dev/ttyACM0</code>) to flash and read logs.</li>
-    <li>Display looks wrong? Mirrored text, red/blue swapped, inverted or garbled picture are each one setting in <code>idf.py menuconfig</code> → HL2 host hardware.</li>
-  </ul>
-  <p class="or">GPIO map</p>
-  <ul class="pinmap">
-    <li><b>1, 2</b> codec I2C (option B)</li>
-    <li><b>4, 5, 6</b> encoder A, B, switch</li>
-    <li><b>7, 8</b> W5500 INT, RST</li>
-    <li><b>9–12, 14</b> display</li>
-    <li><b>15–18</b> W5500 SPI</li>
-    <li><b>21</b> PTT (future)</li>
-    <li><b>38–42</b> audio I2S</li>
-    <li><b>48</b> RGB LED (on board)</li>
-  </ul>
-</section>
-
+<section class="band alt">
+<h2>Module by module</h2>
+<div class="cards">
+<section class="card red"><h3>Display 1: GC9A01 240x240 round</h3><table><tr><td>VCC / GND</td><td>3.3 V / ground</td></tr><tr><td>SCL</td><td>GPIO12</td></tr><tr><td>SDA</td><td>GPIO11</td></tr><tr><td>CS</td><td>GPIO10</td></tr><tr><td>DC</td><td>GPIO9</td></tr><tr><td>RST</td><td>output expander P0</td></tr><tr><td>BLK (if fitted)</td><td>3.3 V, or leave open</td></tr></table></section>
+<section class="card red"><h3>Display 2 (planned)</h3><table><tr><td>VCC / GND</td><td>3.3 V / ground</td></tr><tr><td>SCL, SDA, DC, RST</td><td>shared with display 1</td></tr><tr><td>CS</td><td>GPIO21</td></tr></table></section>
+<section class="card blue"><h3>W5500 Ethernet (planned)</h3><table><tr><td>3.3V / GND</td><td>3.3 V / ground (not the 5 V pin)</td></tr><tr><td>SCLK</td><td>GPIO18</td></tr><tr><td>MOSI</td><td>GPIO17</td></tr><tr><td>MISO</td><td>GPIO16</td></tr><tr><td>CS</td><td>GPIO15</td></tr><tr><td>INT</td><td>GPIO7</td></tr><tr><td>RST</td><td>output expander P1</td></tr></table></section>
+<section class="card amber"><h3>MAX98357A amplifier</h3><table><tr><td>VIN / GND</td><td>5 V / ground</td></tr><tr><td>BCLK</td><td>GPIO40</td></tr><tr><td>LRC</td><td>GPIO41</td></tr><tr><td>DIN</td><td>GPIO42</td></tr><tr><td>SD</td><td>output expander P2 (high = on)</td></tr><tr><td>GAIN</td><td>open (9 dB)</td></tr><tr><td>+ / -</td><td>speaker, 4-8 ohm</td></tr></table></section>
+<section class="card amber"><h3>INMP441 microphone (planned)</h3><table><tr><td>VDD / GND</td><td>3.3 V / ground</td></tr><tr><td>SCK</td><td>GPIO40 (shared)</td></tr><tr><td>WS</td><td>GPIO41 (shared)</td></tr><tr><td>SD</td><td>GPIO39</td></tr><tr><td>L/R</td><td>ground (left channel)</td></tr></table></section>
+<section class="card green"><h3>Tuning encoder (EC11)</h3><table><tr><td>A</td><td>GPIO4</td></tr><tr><td>B</td><td>GPIO5</td></tr><tr><td>C (middle of three)</td><td>ground</td></tr><tr><td>switch, one pin</td><td>input expander P0</td></tr><tr><td>switch, other pin</td><td>ground</td></tr></table></section>
+<section class="card green"><h3>Volume encoder (EC11)</h3><table><tr><td>A</td><td>GPIO1</td></tr><tr><td>B</td><td>GPIO2</td></tr><tr><td>C (middle of three)</td><td>ground</td></tr><tr><td>switch, one pin</td><td>input expander P1</td></tr><tr><td>switch, other pin</td><td>ground</td></tr></table></section>
+<section class="card green"><h3>RF gain encoder (EC11)</h3><table><tr><td>A</td><td>GPIO8</td></tr><tr><td>B</td><td>GPIO13</td></tr><tr><td>C (middle of three)</td><td>ground</td></tr><tr><td>switch, one pin</td><td>input expander P2</td></tr><tr><td>switch, other pin</td><td>ground</td></tr></table></section>
+<section class="card green"><h3>Band encoder (EC11)</h3><table><tr><td>A</td><td>GPIO14</td></tr><tr><td>B</td><td>GPIO47</td></tr><tr><td>C (middle of three)</td><td>ground</td></tr><tr><td>switch, one pin</td><td>input expander P3</td></tr><tr><td>switch, other pin</td><td>ground</td></tr></table></section>
+<section class="card ink"><h3>Input expander: PCA8574 at 0x20</h3><table><tr><td>VCC / GND</td><td>3.3 V / ground</td></tr><tr><td>SDA / SCL</td><td>GPIO6 / GPIO38</td></tr><tr><td>INT</td><td>GPIO3 (joined with the other INT)</td></tr><tr><td>A2 A1 A0</td><td>000 (0 = ground, 1 = 3.3 V)</td></tr><tr><td>P0-P3</td><td>tuning, volume, RF gain, band switches</td></tr><tr><td>P4-P7</td><td>spare inputs</td></tr></table></section>
+<section class="card ink"><h3>Output expander: PCA8574 at 0x21</h3><table><tr><td>VCC / GND</td><td>3.3 V / ground</td></tr><tr><td>SDA / SCL, INT</td><td>same as the input expander</td></tr><tr><td>A2 A1 A0</td><td>001</td></tr><tr><td>P0</td><td>display RST (both)</td></tr><tr><td>P1</td><td>W5500 RST</td></tr><tr><td>P2</td><td>amplifier SD</td></tr><tr><td>P3-P7</td><td>spare outputs (LEDs: from 3.3 V, low = on)</td></tr></table></section>
 </div>
+</section>
+<section class="band">
+<h2>Power from the station supply</h2>
+<ol class="power"><li><b>13.8 V in</b><span>station supply</span></li><li><b>Fuse 2 A</b><span>polyfuse</span></li><li><b>Reverse protect</b><span>P-FET or Schottky</span></li><li><b>TVS</b><span>SMBJ18A</span></li><li><b>Buck to 5 V</b><span>Traco TSR 2-2450</span></li><li><b>5 V rail</b><span>amp; Schottky to dev board 5V</span></li><li><b>LDO 3.3 V</b><span>AP2112K-3.3: displays, W5500, expanders, mic</span></li></ol>
+<ul class="notes">
+<li>Power every module and both expanders from 3.3 V, so no pin ever sees 5 V. Only the amplifier runs from 5 V.</li>
+<li>The Schottky diode into the dev board's 5V pin stops the 5 V rail from back-feeding the PC when USB is plugged in.</li>
+<li>Encoders need no resistors: the firmware turns on the ESP32's internal pull-ups. Use bare EC11s, not modules with their own pull-ups.</li>
+<li>I2C needs one set of 4.7 k pull-ups to 3.3 V; most expander modules already carry them.</li>
+<li>GPIO 0, 19, 20, 45 and 46 are left free on purpose: they affect boot or the native USB port.</li>
+</ul>
+</section>
+</main>
 </body>
 </html>
