@@ -128,6 +128,13 @@ from the menuconfig defaults by `python3 -I tools/wiring_page.py`, and
 `make -C test` fails if it is out of date. At boot the firmware also
 checks the configured pins and logs any GPIO used twice.
 
+**[docs/stripboard.html](docs/stripboard.html)** is a first stripboard
+layout of the whole circuit: module placement, wire links, parts and strip
+cuts, with a mirrored copper-side view for cutting. `tools/stripboard.py`
+routes it and checks every connection against the netlist; `make -C test`
+fails if the layout is stale or wrong. It assumes the most common modules
+and a 1.0" gap between the dev board's header rows: measure yours.
+
 ## Modes: SSB, FT8, FT4
 
 A long press on the knob (0.6 s) steps SSB -> FT8 -> FT4 -> SSB.
