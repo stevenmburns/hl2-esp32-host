@@ -144,8 +144,9 @@ through a polyfuse, SS34 reverse diode, SMBJ18A TVS and LC filter to an
 LMR51430XF buck (5 V) and an LD1117S33 (3.3 V), with the parts list and a
 current budget. The buck is the forced-PWM version: it stays at a fixed
 500 kHz down to no load instead of skipping pulses, so its harmonics are
-steady narrow lines. `tools/power_page.py` writes it. The stripboard still
-uses a Traco TSR 2-2450, which is easier to fit on stripboard.
+steady narrow lines. `tools/power_page.py` writes it. The stripboard skips the 13.8 V
+stage: it runs from the dev board's USB port, and its 5V pin feeds the
+LD1117 for the 3.3 V rail.
 
 ## Modes: SSB, FT8, FT4
 
