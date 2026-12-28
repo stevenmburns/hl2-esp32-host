@@ -50,15 +50,48 @@ menu "HL2 host hardware"
                 also flipped, this rotates it 180 degrees).
     endmenu
 
+    menu "I2C bus"
+        config HL2_I2C_PIN_SDA
+            int "SDA GPIO"
+            default 6
+        config HL2_I2C_PIN_SCL
+            int "SCL GPIO"
+            default 38
+            help
+                Shared by the I/O expanders and the audio codec.
+    endmenu
+
     menu "Audio output (I2S)"
+        config HL2_AUDIO_SGTL5000
+            bool "Teensy audio board (SGTL5000 codec)"
+            default y
+            help
+                PJRC's audio adaptor board, Rev C, D or D2: headphone and
+                line out. The ESP32 sends it MCLK, BCLK and WS and sets it
+                up over I2C. Turn off for a plain I2S amplifier such as the
+                MAX98357A, which needs no MCLK and is switched by the output
+                expander's P2.
+        config HL2_SGTL5000_ADDR
+            hex "Codec I2C address"
+            depends on HL2_AUDIO_SGTL5000
+            default 0x0A
+            help
+                0x0A as the board ships; 0x2A with its address pad changed.
+        config HL2_I2S_PIN_MCLK
+            int "MCLK GPIO"
+            depends on HL2_AUDIO_SGTL5000
+            default 46
+            help
+                12.288 MHz. GPIO46 is a boot strap pin, which is fine here:
+                the codec's MCLK input does not pull it either way.
         config HL2_I2S_PIN_BCLK
             int "BCLK GPIO"
             default 40
         config HL2_I2S_PIN_WS
-            int "LRC / WS GPIO"
+            int "LRCLK / WS GPIO"
             default 41
         config HL2_I2S_PIN_DOUT
-            int "Data out (amp DIN) GPIO"
+            int "Data out GPIO (codec or amp DIN)"
             default 42
     endmenu
 
@@ -180,16 +213,8 @@ menu "HL2 host hardware"
                 One PCA8574 (or PCF8574) for inputs: the four encoder push
                 switches on P0-P3 (tuning, volume, RF gain, band). One for
                 outputs: P0 display reset, P1 W5500 reset, P2 amplifier
-                enable. Their INT pins are wired together. If a chip does
+                enable (only without the codec board). Uses the I2C bus pins. Their INT pins are wired together. If a chip does
                 not answer at start-up the radio runs without it.
-        config HL2_I2C_PIN_SDA
-            int "SDA GPIO"
-            depends on HL2_IOX
-            default 6
-        config HL2_I2C_PIN_SCL
-            int "SCL GPIO"
-            depends on HL2_IOX
-            default 38
         config HL2_IOX_PIN_INT
             int "INT GPIO (both chips), -1 to poll"
             depends on HL2_IOX

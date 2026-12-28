@@ -69,9 +69,9 @@ h1{font-size:24px}figure svg{min-width:0;max-width:100%;max-height:8.2in;width:a
 <main>
 <section class="band">
 <h1>HL2 host wiring</h1>
-<p class="lede">Every header pin of the ESP32-S3 dev board and what it connects to: 25 GPIOs in use, from the firmware's own defaults. Parts marked * are wired for the board but not yet driven by the firmware.</p>
+<p class="lede">Every header pin of the ESP32-S3 dev board and what it connects to: 26 GPIOs in use, from the firmware's own defaults. Parts marked * are wired for the board but not yet driven by the firmware.</p>
 
-<div class="keys"><span class="key red">Displays</span><span class="key blue">W5500 Ethernet</span><span class="key amber">Audio</span><span class="key green">Encoders</span><span class="key ink">I2C expanders</span><span class="key" style="--c:transparent;outline:1.5px solid var(--ink);outline-offset:-1px;border-radius:4px;padding:0 6px">* planned</span></div>
+<div class="keys"><span class="key red">Displays</span><span class="key blue">W5500 Ethernet</span><span class="key amber">Audio</span><span class="key green">Encoders</span><span class="key ink">I2C bus</span><span class="key" style="--c:transparent;outline:1.5px solid var(--ink);outline-offset:-1px;border-radius:4px;padding:0 6px">* planned</span></div>
 <div class="scroll"><figure>
 <svg viewBox="0 0 588 738" role="img" aria-label="ESP32-S3 dev board pinout with each header pin labelled by what it connects to">
 <rect class="pcb" x="210" y="10" width="150" height="718" rx="10"/>
@@ -150,8 +150,8 @@ h1{font-size:24px}figure svg{min-width:0;max-width:100%;max-height:8.2in;width:a
 <circle class="hole" cx="228" cy="462" r="6"/>
 <text class="pin-n" x="240" y="466" text-anchor="start">46</text>
 <line class="lead" x1="228" y1="462" x2="196" y2="462"/>
-<rect class="tag res" x="0" y="452" width="196" height="20" rx="10"/>
-<text class="tag res t" x="98.0" y="466" text-anchor="middle">strap: boot mode</text>
+<rect class="tag amber" x="0" y="452" width="196" height="20" rx="10"/>
+<text class="tag amber t" x="98.0" y="466" text-anchor="middle">Codec MCLK</text>
 <circle class="hole" cx="228" cy="488" r="6"/>
 <text class="pin-n" x="240" y="492" text-anchor="start">9</text>
 <line class="lead" x1="228" y1="488" x2="196" y2="488"/>
@@ -221,22 +221,22 @@ h1{font-size:24px}figure svg{min-width:0;max-width:100%;max-height:8.2in;width:a
 <text class="pin-n" x="330" y="258" text-anchor="end">42</text>
 <line class="lead" x1="342" y1="254" x2="374" y2="254"/>
 <rect class="tag amber" x="374" y="244" width="196" height="20" rx="10"/>
-<text class="tag amber t" x="472.0" y="258" text-anchor="middle">Amp DIN</text>
+<text class="tag amber t" x="472.0" y="258" text-anchor="middle">Codec DIN (TX)</text>
 <circle class="hole" cx="342" cy="280" r="6"/>
 <text class="pin-n" x="330" y="284" text-anchor="end">41</text>
 <line class="lead" x1="342" y1="280" x2="374" y2="280"/>
 <rect class="tag amber" x="374" y="270" width="196" height="20" rx="10"/>
-<text class="tag amber t" x="472.0" y="284" text-anchor="middle">I2S WS (amp + mic)</text>
+<text class="tag amber t" x="472.0" y="284" text-anchor="middle">Codec LRCLK</text>
 <circle class="hole" cx="342" cy="306" r="6"/>
 <text class="pin-n" x="330" y="310" text-anchor="end">40</text>
 <line class="lead" x1="342" y1="306" x2="374" y2="306"/>
 <rect class="tag amber" x="374" y="296" width="196" height="20" rx="10"/>
-<text class="tag amber t" x="472.0" y="310" text-anchor="middle">I2S BCLK (amp + mic)</text>
+<text class="tag amber t" x="472.0" y="310" text-anchor="middle">Codec BCLK</text>
 <circle class="hole" cx="342" cy="332" r="6"/>
 <text class="pin-n" x="330" y="336" text-anchor="end">39</text>
 <line class="lead" x1="342" y1="332" x2="374" y2="332"/>
 <rect class="tag amber planned" x="374" y="322" width="196" height="20" rx="10"/>
-<text class="tag amber planned t" x="472.0" y="336" text-anchor="middle">Mic SD *</text>
+<text class="tag amber planned t" x="472.0" y="336" text-anchor="middle">Codec DOUT (RX, mic) *</text>
 <circle class="hole" cx="342" cy="358" r="6"/>
 <text class="pin-n" x="330" y="362" text-anchor="end">38</text>
 <line class="lead" x1="342" y1="358" x2="374" y2="358"/>
@@ -312,14 +312,13 @@ h1{font-size:24px}figure svg{min-width:0;max-width:100%;max-height:8.2in;width:a
 <section class="card red"><h3>Display 1: GC9A01 240x240 round</h3><table><tr><td>VCC / GND</td><td>3.3 V / ground</td></tr><tr><td>SCL</td><td>GPIO12</td></tr><tr><td>SDA</td><td>GPIO11</td></tr><tr><td>CS</td><td>GPIO10</td></tr><tr><td>DC</td><td>GPIO9</td></tr><tr><td>RST</td><td>output expander P0</td></tr><tr><td>BLK (if fitted)</td><td>3.3 V, or leave open</td></tr></table></section>
 <section class="card red"><h3>Display 2 (planned)</h3><table><tr><td>VCC / GND</td><td>3.3 V / ground</td></tr><tr><td>SCL, SDA, DC, RST</td><td>shared with display 1</td></tr><tr><td>CS</td><td>GPIO21</td></tr></table></section>
 <section class="card blue"><h3>W5500 Ethernet (planned)</h3><table><tr><td>3.3V / GND</td><td>3.3 V / ground (not the 5 V pin)</td></tr><tr><td>SCLK</td><td>GPIO18</td></tr><tr><td>MOSI</td><td>GPIO17</td></tr><tr><td>MISO</td><td>GPIO16</td></tr><tr><td>CS</td><td>GPIO15</td></tr><tr><td>INT</td><td>GPIO7</td></tr><tr><td>RST</td><td>output expander P1</td></tr></table></section>
-<section class="card amber"><h3>MAX98357A amplifier</h3><table><tr><td>VIN / GND</td><td>5 V / ground</td></tr><tr><td>BCLK</td><td>GPIO40</td></tr><tr><td>LRC</td><td>GPIO41</td></tr><tr><td>DIN</td><td>GPIO42</td></tr><tr><td>SD</td><td>output expander P2 (high = on)</td></tr><tr><td>GAIN</td><td>open (9 dB)</td></tr><tr><td>+ / -</td><td>speaker, 4-8 ohm</td></tr></table></section>
-<section class="card amber"><h3>INMP441 microphone (planned)</h3><table><tr><td>VDD / GND</td><td>3.3 V / ground</td></tr><tr><td>SCK</td><td>GPIO40 (shared)</td></tr><tr><td>WS</td><td>GPIO41 (shared)</td></tr><tr><td>SD</td><td>GPIO39</td></tr><tr><td>L/R</td><td>ground (left channel)</td></tr></table></section>
+<section class="card amber"><h3>Teensy audio board (SGTL5000) at 0x0A</h3><table><tr><td>Signal (Rev D pin, Rev C pin)</td><td>ESP32</td></tr><tr><td>3.3V, GND</td><td>3.3 V, ground</td></tr><tr><td>MCLK (23, 11)</td><td>GPIO46</td></tr><tr><td>BCLK (21, 9)</td><td>GPIO40</td></tr><tr><td>LRCLK (20, 23)</td><td>GPIO41</td></tr><tr><td>TX, data in (7, 22)</td><td>GPIO42</td></tr><tr><td>RX, data out (8, 13)</td><td>GPIO39 (planned, mic)</td></tr><tr><td>SDA, SCL (18, 19)</td><td>GPIO6, GPIO38</td></tr><tr><td>Headphone jack</td><td>on the board; its sleeve is not ground</td></tr><tr><td>MIC pads</td><td>electret microphone (planned)</td></tr></table></section>
 <section class="card green"><h3>Tuning encoder (EC11)</h3><table><tr><td>A</td><td>GPIO4</td></tr><tr><td>B</td><td>GPIO5</td></tr><tr><td>C (middle of three)</td><td>ground</td></tr><tr><td>switch, one pin</td><td>input expander P0</td></tr><tr><td>switch, other pin</td><td>ground</td></tr></table></section>
 <section class="card green"><h3>Volume encoder (EC11)</h3><table><tr><td>A</td><td>GPIO1</td></tr><tr><td>B</td><td>GPIO2</td></tr><tr><td>C (middle of three)</td><td>ground</td></tr><tr><td>switch, one pin</td><td>input expander P1</td></tr><tr><td>switch, other pin</td><td>ground</td></tr></table></section>
 <section class="card green"><h3>RF gain encoder (EC11)</h3><table><tr><td>A</td><td>GPIO8</td></tr><tr><td>B</td><td>GPIO13</td></tr><tr><td>C (middle of three)</td><td>ground</td></tr><tr><td>switch, one pin</td><td>input expander P2</td></tr><tr><td>switch, other pin</td><td>ground</td></tr></table></section>
 <section class="card green"><h3>Band encoder (EC11)</h3><table><tr><td>A</td><td>GPIO14</td></tr><tr><td>B</td><td>GPIO47</td></tr><tr><td>C (middle of three)</td><td>ground</td></tr><tr><td>switch, one pin</td><td>input expander P3</td></tr><tr><td>switch, other pin</td><td>ground</td></tr></table></section>
 <section class="card ink"><h3>Input expander: PCA8574 at 0x20</h3><table><tr><td>VCC / GND</td><td>3.3 V / ground</td></tr><tr><td>SDA / SCL</td><td>GPIO6 / GPIO38</td></tr><tr><td>INT</td><td>GPIO3 (joined with the other INT)</td></tr><tr><td>A2 A1 A0</td><td>000 (0 = ground, 1 = 3.3 V)</td></tr><tr><td>P0-P3</td><td>tuning, volume, RF gain, band switches</td></tr><tr><td>P4-P7</td><td>spare inputs</td></tr></table></section>
-<section class="card ink"><h3>Output expander: PCA8574 at 0x21</h3><table><tr><td>VCC / GND</td><td>3.3 V / ground</td></tr><tr><td>SDA / SCL, INT</td><td>same as the input expander</td></tr><tr><td>A2 A1 A0</td><td>001</td></tr><tr><td>P0</td><td>display RST (both)</td></tr><tr><td>P1</td><td>W5500 RST</td></tr><tr><td>P2</td><td>amplifier SD</td></tr><tr><td>P3-P7</td><td>spare outputs (LEDs: from 3.3 V, low = on)</td></tr></table></section>
+<section class="card ink"><h3>Output expander: PCA8574 at 0x21</h3><table><tr><td>VCC / GND</td><td>3.3 V / ground</td></tr><tr><td>SDA / SCL, INT</td><td>same as the input expander</td></tr><tr><td>A2 A1 A0</td><td>001</td></tr><tr><td>P0</td><td>display RST (both)</td></tr><tr><td>P1</td><td>W5500 RST</td></tr><tr><td>P2-P7</td><td>spare outputs (LEDs: from 3.3 V, low = on)</td></tr></table></section>
 </div>
 </section>
 <section class="band newpage">
@@ -463,8 +462,8 @@ h1{font-size:24px}figure svg{min-width:0;max-width:100%;max-height:8.2in;width:a
 <text class="chip-n" x="182" y="194" text-anchor="start">P2</text>
 <text class="chip-num" x="157" y="183" text-anchor="end">6</text>
 <line class="lead" x1="150" y1="190" x2="160" y2="190"/>
-<rect class="tag amber" x="0" y="180" width="150" height="20" rx="10"/>
-<text class="tag amber t" x="75.0" y="194" text-anchor="middle">amplifier SD</text>
+<rect class="tag free" x="0" y="180" width="150" height="20" rx="10"/>
+<text class="tag free t" x="75.0" y="194" text-anchor="middle">spare output</text>
 <rect class="leg" x="160" y="212" width="14" height="8"/>
 <text class="chip-n" x="182" y="220" text-anchor="start">P3</text>
 <text class="chip-num" x="157" y="209" text-anchor="end">7</text>
@@ -535,13 +534,14 @@ h1{font-size:24px}figure svg{min-width:0;max-width:100%;max-height:8.2in;width:a
 </section>
 <section class="band">
 <h2>Power from the station supply</h2>
-<ol class="power"><li><b>13.8 V in</b><span>station supply</span></li><li><b>Fuse 2 A</b><span>polyfuse</span></li><li><b>Reverse protect</b><span>P-FET or Schottky</span></li><li><b>TVS</b><span>SMBJ18A</span></li><li><b>Buck to 5 V</b><span>Traco TSR 2-2450</span></li><li><b>5 V rail</b><span>amp; Schottky to dev board 5V</span></li><li><b>LDO 3.3 V</b><span>AP2112K-3.3: displays, W5500, expanders, mic</span></li></ol>
+<ol class="power"><li><b>13.8 V in</b><span>station supply</span></li><li><b>Fuse 2 A</b><span>polyfuse</span></li><li><b>Reverse protect</b><span>P-FET or Schottky</span></li><li><b>TVS</b><span>SMBJ18A</span></li><li><b>Buck to 5 V</b><span>Traco TSR 2-2450</span></li><li><b>5 V rail</b><span>Schottky to the dev board&#x27;s 5V pin</span></li><li><b>LDO 3.3 V</b><span>AP2112K-3.3: displays, W5500, expanders, audio board</span></li></ol>
 <ul class="notes">
-<li>Power every module and both expanders from 3.3 V, so no pin ever sees 5 V. Only the amplifier runs from 5 V.</li>
+<li>Power every module, both expanders and the audio board from 3.3 V, so no pin ever sees 5 V.</li>
+<li>The audio board's headphone jack is capless: its sleeve sits at about 1.6 V, not ground. Use the jack on the board, or an insulated panel jack wired only to the board. Never connect that sleeve to ground or a metal panel.</li>
 <li>The Schottky diode into the dev board's 5V pin stops the 5 V rail from back-feeding the PC when USB is plugged in.</li>
 <li>Encoders need no resistors: the firmware turns on the ESP32's internal pull-ups. Use bare EC11s, not modules with their own pull-ups.</li>
 <li>I2C needs one set of 4.7 k pull-ups to 3.3 V; most expander modules already carry them.</li>
-<li>GPIO 0, 19, 20, 45 and 46 are left free on purpose: they affect boot or the native USB port.</li>
+<li>GPIO 0, 19, 20 and 45 are left free on purpose: they affect boot or the native USB port. GPIO 46 is a boot strap too, but it is safe as the codec's MCLK output: nothing pulls it at reset.</li>
 </ul>
 </section>
 </main>

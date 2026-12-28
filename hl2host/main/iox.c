@@ -1,5 +1,7 @@
 #include "iox.h"
 
+#include "i2c_bus.h"
+
 #include "driver/gpio.h"
 #include "driver/i2c_master.h"
 #include "esp_check.h"
@@ -39,16 +41,8 @@ static esp_err_t add(i2c_master_bus_handle_t bus, int addr, const char *what, i2
 
 esp_err_t iox_init(void)
 {
-    const i2c_master_bus_config_t bc = {
-        .i2c_port = -1,
-        .sda_io_num = CONFIG_HL2_I2C_PIN_SDA,
-        .scl_io_num = CONFIG_HL2_I2C_PIN_SCL,
-        .clk_source = I2C_CLK_SRC_DEFAULT,
-        .glitch_ignore_cnt = 7,
-        .flags.enable_internal_pullup = true, // backup only: the modules carry their own pull-ups
-    };
     i2c_master_bus_handle_t bus;
-    ESP_RETURN_ON_ERROR(i2c_new_master_bus(&bc, &bus), TAG, "bus");
+    ESP_RETURN_ON_ERROR(i2c_bus_get(&bus), TAG, "bus");
     s_out_lock = xSemaphoreCreateMutex();
     ESP_RETURN_ON_FALSE(s_out_lock, ESP_ERR_NO_MEM, TAG, "lock");
 

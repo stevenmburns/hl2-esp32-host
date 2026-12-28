@@ -19,7 +19,7 @@
 // Output expander bits.
 #define IOX_OUT_LCD_RST 0 // both displays, active low
 #define IOX_OUT_ETH_RST 1 // W5500, active low
-#define IOX_OUT_AMP_EN 2  // MAX98357A SD: high = on
+#define IOX_OUT_AMP_EN 2  // MAX98357A SD: high = on (not used with the codec board)
 
 // Bring up the I2C bus and find both chips. Returns ESP_OK if the bus came
 // up, even when a chip does not answer (that chip's calls then do nothing,

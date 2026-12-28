@@ -2,7 +2,7 @@
 """Write hl2host/docs/wiring.html, the wiring diagram, from the firmware's
 own pin plan: the defaults in hl2host/main/Kconfig.projbuild and the
 expander bits in hl2host/main/iox.h. Parts the firmware does not drive yet
-(W5500, second display, microphone) come from PLANNED below.
+(W5500, second display, microphone input) come from PLANNED below.
 
     python3 -I tools/wiring_page.py           # rewrite the page
     python3 -I tools/wiring_page.py --check   # fail if the page is stale
@@ -48,7 +48,7 @@ PLANNED = {
     "W5500_CS": 15,
     "W5500_INT": 7,
     "LCD2_CS": 21,
-    "MIC_SD": 39,
+    "CODEC_RX": 39,  # codec DOUT (microphone) into the ESP32
 }
 
 GROUPS = {  # name: (colour token, label)
@@ -56,7 +56,7 @@ GROUPS = {  # name: (colour token, label)
     "eth": ("blue", "W5500 Ethernet"),
     "audio": ("amber", "Audio"),
     "enc": ("green", "Encoders"),
-    "i2c": ("ink", "I2C expanders"),
+    "i2c": ("ink", "I2C bus"),
 }
 
 
@@ -91,10 +91,18 @@ def plan():
     add(g("LCD_PIN_DC"), "disp", "Display DC (both)")
     add(g("LCD_PIN_RST"), "disp", "Display RST")
     add(PLANNED["LCD2_CS"], "disp", "Display 2 CS", True)
-    add(g("I2S_PIN_BCLK"), "audio", "I2S BCLK (amp + mic)")
-    add(g("I2S_PIN_WS"), "audio", "I2S WS (amp + mic)")
-    add(g("I2S_PIN_DOUT"), "audio", "Amp DIN")
-    add(PLANNED["MIC_SD"], "audio", "Mic SD", True)
+    codec = k.get("HL2_AUDIO_SGTL5000") == "y"
+    if codec:
+        add(g("I2S_PIN_MCLK"), "audio", "Codec MCLK")
+        add(g("I2S_PIN_BCLK"), "audio", "Codec BCLK")
+        add(g("I2S_PIN_WS"), "audio", "Codec LRCLK")
+        add(g("I2S_PIN_DOUT"), "audio", "Codec DIN (TX)")
+        add(PLANNED["CODEC_RX"], "audio", "Codec DOUT (RX, mic)", True)
+    else:
+        add(g("I2S_PIN_BCLK"), "audio", "I2S BCLK (amp + mic)")
+        add(g("I2S_PIN_WS"), "audio", "I2S WS (amp + mic)")
+        add(g("I2S_PIN_DOUT"), "audio", "Amp DIN")
+        add(PLANNED["CODEC_RX"], "audio", "Mic SD", True)
     for s in ("SCLK", "MOSI", "MISO", "CS", "INT"):
         add(PLANNED["W5500_" + s], "eth", "W5500 " + s, True)
     encs = [("ENC", "Tuning", "IN_SW_TUNE"), ("VOL_ENC", "Volume", "IN_SW_VOL"),
@@ -103,9 +111,10 @@ def plan():
         add(g(sym + "_PIN_A"), "enc", name + " A")
         add(g(sym + "_PIN_B"), "enc", name + " B")
         add(g(sym + "_PIN_SW"), "enc", name + " switch")
-    if k.get("HL2_IOX") == "y":
+    if k.get("HL2_IOX") == "y" or codec:
         add(g("I2C_PIN_SDA"), "i2c", "I2C SDA")
         add(g("I2C_PIN_SCL"), "i2c", "I2C SCL")
+    if k.get("HL2_IOX") == "y":
         add(g("IOX_PIN_INT"), "i2c", "Expander INT (both)")
     return k, x, encs, pins
 
@@ -193,7 +202,8 @@ def expander_pins(k, x, addr, out):
     if out:
         m[f"P{x['OUT_LCD_RST']}"] = ("tag red", "display RST (both)")
         m[f"P{x['OUT_ETH_RST']}"] = ("tag blue planned", "W5500 RST *")
-        m[f"P{x['OUT_AMP_EN']}"] = ("tag amber", "amplifier SD")
+        if k.get("HL2_AUDIO_SGTL5000") != "y":
+            m[f"P{x['OUT_AMP_EN']}"] = ("tag amber", "amplifier SD")
     else:
         for bit, name in (("IN_SW_TUNE", "tuning"), ("IN_SW_VOL", "volume"),
                           ("IN_SW_GAIN", "RF gain"), ("IN_SW_BAND", "band")):
@@ -259,16 +269,32 @@ def module_cards(k, x, encs):
             ("MOSI", f"GPIO{PLANNED['W5500_MOSI']}"), ("MISO", f"GPIO{PLANNED['W5500_MISO']}"),
             ("CS", f"GPIO{PLANNED['W5500_CS']}"), ("INT", f"GPIO{PLANNED['W5500_INT']}"),
             ("RST", f"output expander P{x['OUT_ETH_RST']}")]),
-        ("audio", "MAX98357A amplifier", [
-            ("VIN / GND", "5 V / ground"), ("BCLK", f"GPIO{k['HL2_I2S_PIN_BCLK']}"),
-            ("LRC", f"GPIO{k['HL2_I2S_PIN_WS']}"), ("DIN", f"GPIO{k['HL2_I2S_PIN_DOUT']}"),
-            ("SD", f"output expander P{x['OUT_AMP_EN']} (high = on)"), ("GAIN", "open (9 dB)"),
-            ("+ / -", "speaker, 4-8 ohm")]),
-        ("audio", "INMP441 microphone (planned)", [
-            ("VDD / GND", "3.3 V / ground"), ("SCK", f"GPIO{k['HL2_I2S_PIN_BCLK']} (shared)"),
-            ("WS", f"GPIO{k['HL2_I2S_PIN_WS']} (shared)"), ("SD", f"GPIO{PLANNED['MIC_SD']}"),
-            ("L/R", "ground (left channel)")]),
     ]
+    if k.get("HL2_AUDIO_SGTL5000") == "y":
+        # Teensy pin numbers as printed on the board: Rev D/D2 (Teensy 4), Rev C (Teensy 3).
+        cards.append(("audio", f"Teensy audio board (SGTL5000) at 0x{k['HL2_SGTL5000_ADDR']:02X}", [
+            ("Signal (Rev D pin, Rev C pin)", "ESP32"),
+            ("3.3V, GND", "3.3 V, ground"),
+            ("MCLK (23, 11)", f"GPIO{k['HL2_I2S_PIN_MCLK']}"),
+            ("BCLK (21, 9)", f"GPIO{k['HL2_I2S_PIN_BCLK']}"),
+            ("LRCLK (20, 23)", f"GPIO{k['HL2_I2S_PIN_WS']}"),
+            ("TX, data in (7, 22)", f"GPIO{k['HL2_I2S_PIN_DOUT']}"),
+            ("RX, data out (8, 13)", f"GPIO{PLANNED['CODEC_RX']} (planned, mic)"),
+            ("SDA, SCL (18, 19)", f"GPIO{k['HL2_I2C_PIN_SDA']}, GPIO{k['HL2_I2C_PIN_SCL']}"),
+            ("Headphone jack", "on the board; its sleeve is not ground"),
+            ("MIC pads", "electret microphone (planned)")]))
+    else:
+        cards += [
+            ("audio", "MAX98357A amplifier", [
+                ("VIN / GND", "5 V / ground"), ("BCLK", f"GPIO{k['HL2_I2S_PIN_BCLK']}"),
+                ("LRC", f"GPIO{k['HL2_I2S_PIN_WS']}"), ("DIN", f"GPIO{k['HL2_I2S_PIN_DOUT']}"),
+                ("SD", f"output expander P{x['OUT_AMP_EN']} (high = on)"), ("GAIN", "open (9 dB)"),
+                ("+ / -", "speaker, 4-8 ohm")]),
+            ("audio", "INMP441 microphone (planned)", [
+                ("VDD / GND", "3.3 V / ground"), ("SCK", f"GPIO{k['HL2_I2S_PIN_BCLK']} (shared)"),
+                ("WS", f"GPIO{k['HL2_I2S_PIN_WS']} (shared)"), ("SD", f"GPIO{PLANNED['CODEC_RX']}"),
+                ("L/R", "ground (left channel)")]),
+        ]
     for sym, name, bit in encs:
         swpin = k[f"HL2_{sym}_PIN_SW"]
         cards.append(("enc", f"{name} encoder (EC11)", [
@@ -287,7 +313,9 @@ def module_cards(k, x, encs):
             ("VCC / GND", "3.3 V / ground"), ("SDA / SCL, INT", "same as the input expander"),
             ("A2 A1 A0", a_bits(out_addr)),
             (f"P{x['OUT_LCD_RST']}", "display RST (both)"), (f"P{x['OUT_ETH_RST']}", "W5500 RST"),
-            (f"P{x['OUT_AMP_EN']}", "amplifier SD"), ("P3-P7", "spare outputs (LEDs: from 3.3 V, low = on)")]),
+            *([(f"P{x['OUT_AMP_EN']}", "amplifier SD")] if k.get("HL2_AUDIO_SGTL5000") != "y" else []),
+            (f"P{x['OUT_AMP_EN'] + 1 if k.get('HL2_AUDIO_SGTL5000') != 'y' else x['OUT_AMP_EN']}-P7",
+             "spare outputs (LEDs: from 3.3 V, low = on)")]),
     ]
     out = []
     for group, title, rows in cards:
@@ -302,8 +330,8 @@ POWER = [
     ("Reverse protect", "P-FET or Schottky"),
     ("TVS", "SMBJ18A"),
     ("Buck to 5 V", "Traco TSR 2-2450"),
-    ("5 V rail", "amp; Schottky to dev board 5V"),
-    ("LDO 3.3 V", "AP2112K-3.3: displays, W5500, expanders, mic"),
+    ("5 V rail", "Schottky to the dev board's 5V pin"),
+    ("LDO 3.3 V", "AP2112K-3.3: displays, W5500, expanders, audio board"),
 ]
 
 
@@ -414,11 +442,12 @@ h1{{font-size:24px}}figure svg{{min-width:0;max-width:100%;max-height:8.2in;widt
 <h2>Power from the station supply</h2>
 <ol class="power">{power}</ol>
 <ul class="notes">
-<li>Power every module and both expanders from 3.3 V, so no pin ever sees 5 V. Only the amplifier runs from 5 V.</li>
+<li>Power every module, both expanders and the audio board from 3.3 V, so no pin ever sees 5 V.</li>
+<li>The audio board's headphone jack is capless: its sleeve sits at about 1.6 V, not ground. Use the jack on the board, or an insulated panel jack wired only to the board. Never connect that sleeve to ground or a metal panel.</li>
 <li>The Schottky diode into the dev board's 5V pin stops the 5 V rail from back-feeding the PC when USB is plugged in.</li>
 <li>Encoders need no resistors: the firmware turns on the ESP32's internal pull-ups. Use bare EC11s, not modules with their own pull-ups.</li>
 <li>I2C needs one set of 4.7 k pull-ups to 3.3 V; most expander modules already carry them.</li>
-<li>GPIO 0, 19, 20, 45 and 46 are left free on purpose: they affect boot or the native USB port.</li>
+<li>GPIO 0, 19, 20 and 45 are left free on purpose: they affect boot or the native USB port. GPIO 46 is a boot strap too, but it is safe as the codec's MCLK output: nothing pulls it at reset.</li>
 </ul>
 </section>
 </main>

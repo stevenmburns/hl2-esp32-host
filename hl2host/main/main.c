@@ -204,9 +204,10 @@ static void report_pin(const pin_use_t *a, const pin_use_t *b)
 }
 
 #ifndef CONFIG_HL2_IOX
-#define CONFIG_HL2_I2C_PIN_SDA (-1)
-#define CONFIG_HL2_I2C_PIN_SCL (-1)
 #define CONFIG_HL2_IOX_PIN_INT (-1)
+#endif
+#ifndef CONFIG_HL2_AUDIO_SGTL5000
+#define CONFIG_HL2_I2S_PIN_MCLK (-1)
 #endif
 #define ENC_PINS(SYM, label)                                                                              \
     {CONFIG_HL2_##SYM##_ENC_PIN_A, label " encoder A"}, {CONFIG_HL2_##SYM##_ENC_PIN_B, label " encoder B"}, \
@@ -220,6 +221,7 @@ static void check_pins(void)
         {CONFIG_HL2_LCD_PIN_CS, "display CS"},
         {CONFIG_HL2_LCD_PIN_DC, "display DC"},
         {CONFIG_HL2_LCD_PIN_RST, "display RST"},
+        {CONFIG_HL2_I2S_PIN_MCLK, "I2S MCLK"},
         {CONFIG_HL2_I2S_PIN_BCLK, "I2S BCLK"},
         {CONFIG_HL2_I2S_PIN_WS, "I2S WS"},
         {CONFIG_HL2_I2S_PIN_DOUT, "I2S data out"},
@@ -428,7 +430,9 @@ void app_main(void)
     drift_ctl_init(&s_drift, AUDIO_OUT_RATE, AUDIO_OUT_TARGET_FILL, AUDIO_DRIFT_AVG_S, AUDIO_DRIFT_SETTLE_S,
                        AUDIO_DRIFT_LIMIT_PPM);
     s_audio_ok = audio_out_start() == ESP_OK;
+#ifndef CONFIG_HL2_AUDIO_SGTL5000
     iox_set_output(IOX_OUT_AMP_EN, s_audio_ok); // the amplifier powers up on; off if there is no audio
+#endif
     if (!s_audio_ok) {
         ESP_LOGE(TAG, "audio output init failed; continuing without it");
     }

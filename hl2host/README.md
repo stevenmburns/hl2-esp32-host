@@ -6,7 +6,7 @@ reference). Goal: SSB and FT8/FT4 receive and transmit with a small round
 display and a knob, no PC.
 
 Today it receives: it finds the HL2 by discovery, streams 48 kHz I/Q,
-demodulates SSB to the I2S amplifier, and decodes FT8 or FT4 on the second
+demodulates SSB to headphones through a Teensy audio board, and decodes FT8 or FT4 on the second
 core. Transmit comes next.
 
 ## Build and flash
@@ -79,6 +79,29 @@ AGC and does not reach the decoder; RF gain does, so set it where the band
 noise just lifts the S-meter. Each knob can be turned off or moved in
 menuconfig -> HL2 host hardware, along with the power-up gain and volume.
 
+## Audio: Teensy audio board (SGTL5000)
+
+Headphones plug into PJRC's audio adaptor board (Rev C, D or D2). The
+ESP32 drives all three of its clocks and sets it up over the shared I2C
+bus at start-up:
+
+| Signal | Rev D/D2 pin | Rev C pin | GPIO |
+|---|---|---|---|
+| MCLK (12.288 MHz) | 23 | 11 | 46 |
+| BCLK | 21 | 9 | 40 |
+| LRCLK | 20 | 23 | 41 |
+| TX (audio into the board) | 7 | 22 | 42 |
+| RX (microphone, not used yet) | 8 | 13 | 39 |
+| SDA / SCL | 18 / 19 | 18 / 19 | 6 / 38 |
+| 3.3V / GND | | | 3.3 V / ground |
+
+The codec answers at 0x0A. Volume and mute are applied in software, with
+the codec's headphone stage fixed at 0 dB. The headphone jack is capless:
+its sleeve sits at about 1.6 V, so never connect it to ground or a metal
+panel. For a speaker instead, turn off menuconfig -> HL2 host hardware ->
+Audio output -> "Teensy audio board" and fit a MAX98357A on the same
+BCLK, LRCLK and data pins.
+
 ## I/O expanders and the full pin plan
 
 Nearly every free GPIO of the N16R8 is in use, so the slow signals go
@@ -87,7 +110,8 @@ through two PCA8574 (or PCF8574) I2C expanders, both on 3.3 V:
 - input expander at 0x20 (A2-A0 = 000): the four push switches on P0-P3
   (tuning, volume, RF gain, band); P4-P7 spare
 - output expander at 0x21 (A2-A0 = 001): P0 display reset, P1 W5500 reset,
-  P2 amplifier enable; P3-P7 spare
+  P2 amplifier enable (only with a MAX98357A instead of the codec board);
+  P3-P7 spare
 - SDA GPIO 6, SCL GPIO 38, both INT pins joined to GPIO 3
 
 Without the expanders the radio still runs: the encoders turn but have
@@ -96,7 +120,7 @@ go straight to a GPIO by setting its pin in menuconfig.
 
 **[docs/wiring.html](docs/wiring.html)** is the wiring diagram: every
 header pin and every module's connections, including the parts wired for
-but not yet used (W5500, second display, microphone), and a PCA8574
+but not yet used (W5500, second display, microphone input), and a PCA8574
 pinout for each expander with what every pin connects to and notes on
 breakout boards (address jumpers, 3.3 V power, INT). A printable copy is
 in [docs/wiring.pdf](docs/wiring.pdf). It is generated

@@ -6,6 +6,7 @@
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "sgtl5000.h"
 #include "sdkconfig.h"
 
 static const char *TAG = "audio_out";
@@ -54,21 +55,37 @@ esp_err_t audio_out_start(void)
         .clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(AUDIO_OUT_RATE),
         .slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO),
         .gpio_cfg = {
+#ifdef CONFIG_HL2_AUDIO_SGTL5000
+            .mclk = CONFIG_HL2_I2S_PIN_MCLK, // 256 x Fs = 12.288 MHz
+#else
             .mclk = I2S_GPIO_UNUSED,
+#endif
             .bclk = CONFIG_HL2_I2S_PIN_BCLK,
             .ws = CONFIG_HL2_I2S_PIN_WS,
             .dout = CONFIG_HL2_I2S_PIN_DOUT,
             .din = I2S_GPIO_UNUSED,
         },
     };
+#ifdef CONFIG_HL2_AUDIO_SGTL5000
+    sc.slot_cfg.slot_bit_width = I2S_SLOT_BIT_WIDTH_32BIT; // BCLK = 64 x Fs, as the codec is set up
+#endif
     ESP_RETURN_ON_ERROR(i2s_channel_init_std_mode(s_tx, &sc), TAG, "std mode");
     ESP_RETURN_ON_ERROR(i2s_channel_enable(s_tx), TAG, "enable");
+#ifdef CONFIG_HL2_AUDIO_SGTL5000
+    // The codec is a clock slave: set it up once its clocks are running.
+    ESP_RETURN_ON_ERROR(sgtl5000_init(), TAG, "codec");
+#endif
     // Core 1 with the radio task, above it: it only wakes per DMA block.
     if (xTaskCreatePinnedToCore(audio_task, "audio", 4096, NULL, 12, NULL, 1) != pdPASS) {
         return ESP_ERR_NO_MEM;
     }
+#ifdef CONFIG_HL2_AUDIO_SGTL5000
+    ESP_LOGI(TAG, "I2S %d Hz: MCLK GPIO%d, BCLK GPIO%d, WS GPIO%d, DOUT GPIO%d", AUDIO_OUT_RATE,
+             CONFIG_HL2_I2S_PIN_MCLK, CONFIG_HL2_I2S_PIN_BCLK, CONFIG_HL2_I2S_PIN_WS, CONFIG_HL2_I2S_PIN_DOUT);
+#else
     ESP_LOGI(TAG, "I2S %d Hz: BCLK GPIO%d, WS GPIO%d, DOUT GPIO%d", AUDIO_OUT_RATE, CONFIG_HL2_I2S_PIN_BCLK,
              CONFIG_HL2_I2S_PIN_WS, CONFIG_HL2_I2S_PIN_DOUT);
+#endif
     return ESP_OK;
 }
 
