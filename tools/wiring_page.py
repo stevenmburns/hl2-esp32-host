@@ -326,12 +326,13 @@ def module_cards(k, x, encs):
 
 POWER = [
     ("13.8 V in", "station supply"),
-    ("Fuse 2 A", "polyfuse"),
-    ("Reverse protect", "P-FET or Schottky"),
+    ("Fuse 1 A", "polyfuse"),
+    ("Reverse protect", "SS34 Schottky"),
     ("TVS", "SMBJ18A"),
-    ("Buck to 5 V", "Traco TSR 2-2450"),
-    ("5 V rail", "Schottky to the dev board's 5V pin"),
-    ("LDO 3.3 V", "AP2112K-3.3: displays, W5500, expanders, audio board"),
+    ("LC filter", "47 uF, 4.7 uH, 10 uF: keeps buck noise off the station supply"),
+    ("Buck to 5 V", "LMR51430XF, forced PWM at 500 kHz (no pulse skipping)"),
+    ("5 V rail", "SS14 Schottky to the dev board's 5V pin"),
+    ("LDO 3.3 V", "LD1117S33: displays, W5500, expanders; audio board through a ferrite bead"),
 ]
 
 

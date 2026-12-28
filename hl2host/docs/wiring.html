@@ -534,7 +534,7 @@ h1{font-size:24px}figure svg{min-width:0;max-width:100%;max-height:8.2in;width:a
 </section>
 <section class="band">
 <h2>Power from the station supply</h2>
-<ol class="power"><li><b>13.8 V in</b><span>station supply</span></li><li><b>Fuse 2 A</b><span>polyfuse</span></li><li><b>Reverse protect</b><span>P-FET or Schottky</span></li><li><b>TVS</b><span>SMBJ18A</span></li><li><b>Buck to 5 V</b><span>Traco TSR 2-2450</span></li><li><b>5 V rail</b><span>Schottky to the dev board&#x27;s 5V pin</span></li><li><b>LDO 3.3 V</b><span>AP2112K-3.3: displays, W5500, expanders, audio board</span></li></ol>
+<ol class="power"><li><b>13.8 V in</b><span>station supply</span></li><li><b>Fuse 1 A</b><span>polyfuse</span></li><li><b>Reverse protect</b><span>SS34 Schottky</span></li><li><b>TVS</b><span>SMBJ18A</span></li><li><b>LC filter</b><span>47 uF, 4.7 uH, 10 uF: keeps buck noise off the station supply</span></li><li><b>Buck to 5 V</b><span>LMR51430XF, forced PWM at 500 kHz (no pulse skipping)</span></li><li><b>5 V rail</b><span>SS14 Schottky to the dev board&#x27;s 5V pin</span></li><li><b>LDO 3.3 V</b><span>LD1117S33: displays, W5500, expanders; audio board through a ferrite bead</span></li></ol>
 <ul class="notes">
 <li>Power every module, both expanders and the audio board from 3.3 V, so no pin ever sees 5 V.</li>
 <li>The audio board's headphone jack is capless: its sleeve sits at about 1.6 V, not ground. Use the jack on the board, or an insulated panel jack wired only to the board. Never connect that sleeve to ground or a metal panel.</li>

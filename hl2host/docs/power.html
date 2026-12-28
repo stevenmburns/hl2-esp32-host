@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HL2 host power supply</title>
+<meta name="claude:search" content="Power supply schematic for the ESP32-S3 Hermes-Lite 2 host: 13.8 V station supply through fuse, reverse protection, TVS and LC filter to an LMR51430 forced-PWM 5 V buck and an LD1117 3.3 V regulator, with the parts list and current budget.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e1116);--ink:light-dark(#111,#e8eaee);--mute:light-dark(#5b6270,#9aa3b2);--line:light-dark(#d9dce2,#2a303a);
+--wire:light-dark(#1f2937,#cbd5e1);--acc:#7a4fd0;--net:light-dark(#0a5cff,#6ea0ff)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:0 auto}
+.wide{width:min(1760px,100vw);margin-left:calc(50% - min(880px,50vw))}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.alt{background:light-dark(#f3f4f6,#151a22)}
+h1{font-size:clamp(32px,5vw,50px);line-height:1.05;font-weight:800;margin:0 0 10px}
+h2{font-size:24px;margin:0 0 14px}
+p,li{max-width:72ch}
+.lede{color:var(--mute)}
+.stats{display:flex;flex-wrap:wrap;gap:10px 40px;margin:18px 0}
+.stat{display:flex;flex-direction:column}.stat b{font-size:30px;font-weight:800;line-height:1.1}.stat span{color:var(--mute);font-size:14px}
+.scroll{overflow-x:auto}
+figure{margin:0}
+figure svg{display:block;width:100%;min-width:900px;height:auto}
+figcaption{color:var(--mute);font-size:14px;margin-top:8px}
+.w{fill:none;stroke:var(--wire);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.sym{fill:var(--bg);stroke:var(--wire);stroke-width:2}.sym.fill{fill:var(--wire)}
+.ic{fill:color-mix(in srgb,var(--acc) 10%,var(--bg));stroke:var(--acc)}
+.dot{fill:var(--wire)}
+text{font-family:Figtree,system-ui,sans-serif}
+.ref{fill:var(--ink);font-size:18px;font-weight:800}
+.val{fill:var(--mute);font-size:15px}
+.pin{fill:var(--mute);font-size:13px}
+.ic{font-size:15px;font-weight:600}text.ic{fill:var(--acc);stroke:none}
+.net{fill:var(--net);font-size:15px;font-weight:600}
+.out{fill:var(--ink);font-size:16px;font-weight:600}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--mute)}
+td:first-child{font-weight:600;white-space:nowrap}
+tr.sum td{font-weight:800}
+.num td:nth-child(3),.num td:nth-child(4),.num th:nth-child(3),.num th:nth-child(4){text-align:right;font-variant-numeric:tabular-nums}
+@media print{.band{padding:12px 0}figure svg{min-width:0}.alt{background:none}}
+</style>
+</head>
+<body>
+<main>
+<section class="band">
+<h1>Power supply</h1>
+<p class="lede">From the 13.8 V station supply to a 5 V rail for the dev board and a separate 3.3 V rail for everything else. All grounds are common.</p>
+<div class="stats"><div class="stat"><b>685 mA</b><span>5 V peak, of U5&#x27;s 3000</span></div><div class="stat"><b>285 mA</b><span>3.3 V peak, of U6&#x27;s 800</span></div><div class="stat"><b>0.5 W</b><span>heat in U6 at peak</span></div><div class="stat"><b>0.29 A</b><span>from 13.8 V at peak</span></div></div>
+</section>
+<section class="band alt wide">
+<div class="scroll"><figure>
+<svg viewBox="0 0 1780 430" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Power supply schematic from 13.8 V in to the 5 V and 3.3 V rails"><rect class="sym ic" x="20" y="130" width="44" height="280" rx="4"/>
+<text class="ref" x="42" y="120" text-anchor="middle">J8</text>
+<text class="pin" x="42" y="155" text-anchor="middle">+</text>
+<text class="pin" x="42" y="395" text-anchor="middle">−</text>
+<text class="val" x="42" y="264" text-anchor="middle">13.8 V</text>
+<text class="val" x="42" y="280" text-anchor="middle">in</text>
+<polyline class="w" points="64,150 100,150"/>
+<polyline class="w" points="64,390 1700,390"/>
+<polyline class="w" points="100,150 114,150"/>
+<rect class="sym" x="114" y="143" width="32" height="14" rx="2"/>
+<polyline class="w" points="114,150 146,150"/>
+<polyline class="w" points="146,150 160,150"/>
+<text class="ref" x="130" y="110" text-anchor="middle">F1</text>
+<text class="val" x="130" y="126" text-anchor="middle">1 A</text>
+<polyline class="w" points="160,150 190,150"/>
+<polyline class="w" points="190,150 210,150"/>
+<path class="sym fill" d="M210 140L210 160L228 150Z"/>
+<polyline class="w" points="229,140 229,160"/>
+<polyline class="w" points="229,150 250,150"/>
+<text class="ref" x="220" y="110" text-anchor="middle">D1</text>
+<text class="val" x="220" y="126" text-anchor="middle">SS34</text>
+<polyline class="w" points="250,150 400,150"/>
+<text class="net" x="325" y="140" text-anchor="middle">VIN</text>
+<circle class="dot" cx="290" cy="150" r="4"/>
+<polyline class="w" points="290,150 290,261"/>
+<path class="sym fill" d="M280 279L300 279L290 261Z"/>
+<path class="w" d="M286 261h-6v4M294 261h6v-4"/>
+<polyline class="w" points="286,261 294,261"/>
+<polyline class="w" points="290,279 290,390"/>
+<text class="ref" x="276" y="300" text-anchor="end">D2</text>
+<text class="val" x="276" y="316" text-anchor="end">SMBJ18A</text>
+<circle class="dot" cx="290" cy="390" r="4"/>
+<circle class="dot" cx="360" cy="150" r="4"/>
+<polyline class="w" points="360,150 360,266"/>
+<polyline class="w" points="346,266 374,266"/>
+<path class="w" d="M346 276q14 8 28 0"/>
+<text class="val" x="380" y="262" text-anchor="middle">+</text>
+<polyline class="w" points="360,276 360,390"/>
+<text class="ref" x="376" y="206" text-anchor="start">C1</text>
+<text class="val" x="376" y="222" text-anchor="start">47µ 35V</text>
+<circle class="dot" cx="360" cy="390" r="4"/>
+<polyline class="w" points="400,150 410,150"/>
+<path class="w" d="M410 150a5 5 0 0 1 10 0a5 5 0 0 1 10 0a5 5 0 0 1 10 0a5 5 0 0 1 10 0"/>
+<polyline class="w" points="450,150 460,150"/>
+<text class="ref" x="430" y="110" text-anchor="middle">L1</text>
+<text class="val" x="430" y="126" text-anchor="middle">4.7µH</text>
+<polyline class="w" points="460,150 640,150"/>
+<circle class="dot" cx="500" cy="150" r="4"/>
+<polyline class="w" points="500,150 500,266"/>
+<polyline class="w" points="486,266 514,266"/>
+<polyline class="w" points="486,274 514,274"/>
+<polyline class="w" points="500,274 500,390"/>
+<circle class="dot" cx="500" cy="390" r="4"/>
+<circle class="dot" cx="550" cy="150" r="4"/>
+<polyline class="w" points="550,150 550,266"/>
+<polyline class="w" points="536,266 564,266"/>
+<polyline class="w" points="536,274 564,274"/>
+<polyline class="w" points="550,274 550,390"/>
+<circle class="dot" cx="550" cy="390" r="4"/>
+<text class="ref" x="482" y="240" text-anchor="end">C6</text>
+<text class="val" x="482" y="256" text-anchor="end">2×4.7µ</text>
+<text class="val" x="482" y="272" text-anchor="end">50V</text>
+<text class="ref" x="544" y="354" text-anchor="end">C9</text>
+<text class="val" x="544" y="370" text-anchor="end">100n</text>
+<circle class="dot" cx="600" cy="150" r="4"/>
+<polyline class="w" points="600,150 600,182"/>
+<rect class="sym" x="594" y="182" width="12" height="36" rx="2"/>
+<polyline class="w" points="600,218 600,250"/>
+<text class="ref" x="586" y="190" text-anchor="end">R5</text>
+<text class="val" x="586" y="206" text-anchor="end">100k</text>
+<circle class="dot" cx="600" cy="250" r="4"/>
+<polyline class="w" points="600,250 600,302"/>
+<rect class="sym" x="594" y="302" width="12" height="36" rx="2"/>
+<polyline class="w" points="600,338 600,390"/>
+<text class="ref" x="586" y="320" text-anchor="end">R6</text>
+<text class="val" x="586" y="336" text-anchor="end">16.9k</text>
+<circle class="dot" cx="600" cy="390" r="4"/>
+<polyline class="w" points="600,250 620,250 620,210 640,210"/>
+<rect class="sym ic" x="640" y="120" width="130" height="120" rx="4"/>
+<text class="ic" x="705" y="182" text-anchor="middle">LMR51430XF</text>
+<text class="pin" x="648" y="155" text-anchor="start">3 VIN</text>
+<text class="pin" x="648" y="215" text-anchor="start">5 EN</text>
+<text class="pin" x="762" y="155" text-anchor="end">SW 2</text>
+<text class="pin" x="762" y="215" text-anchor="end">FB 4</text>
+<text class="pin" x="705" y="232" text-anchor="middle">1 GND</text>
+<text class="pin" x="740" y="134" text-anchor="middle">CB 6</text>
+<text class="ref" x="705" y="58" text-anchor="middle">U5  500 kHz forced PWM</text>
+<polyline class="w" points="705,240 705,390"/>
+<circle class="dot" cx="705" cy="390" r="4"/>
+<polyline class="w" points="740,120 740,100 800,100"/>
+<polyline class="w" points="800,100 800,111"/>
+<polyline class="w" points="786,111 814,111"/>
+<polyline class="w" points="786,119 814,119"/>
+<polyline class="w" points="800,119 800,150"/>
+<text class="val" x="770" y="92" text-anchor="middle">C10 100n</text>
+<polyline class="w" points="770,150 830,150"/>
+<circle class="dot" cx="800" cy="150" r="4"/>
+<text class="net" x="806" y="166" text-anchor="start">SW</text>
+<polyline class="w" points="830,150 840,150"/>
+<path class="w" d="M840 150a5 5 0 0 1 10 0a5 5 0 0 1 10 0a5 5 0 0 1 10 0a5 5 0 0 1 10 0"/>
+<polyline class="w" points="880,150 890,150"/>
+<text class="ref" x="860" y="110" text-anchor="middle">L3</text>
+<text class="val" x="860" y="126" text-anchor="middle">10µH</text>
+<polyline class="w" points="890,150 1110,150"/>
+<text class="net" x="1000" y="140" text-anchor="middle">5V</text>
+<circle class="dot" cx="940" cy="150" r="4"/>
+<polyline class="w" points="940,150 940,162"/>
+<rect class="sym" x="934" y="162" width="12" height="36" rx="2"/>
+<polyline class="w" points="940,198 940,210"/>
+<text class="ref" x="954" y="180" text-anchor="start">R3</text>
+<text class="val" x="954" y="196" text-anchor="start">100k</text>
+<circle class="dot" cx="940" cy="210" r="4"/>
+<polyline class="w" points="770,210 940,210"/>
+<polyline class="w" points="940,210 940,282"/>
+<rect class="sym" x="934" y="282" width="12" height="36" rx="2"/>
+<polyline class="w" points="940,318 940,390"/>
+<text class="ref" x="954" y="300" text-anchor="start">R4</text>
+<text class="val" x="954" y="316" text-anchor="start">13.7k</text>
+<circle class="dot" cx="940" cy="390" r="4"/>
+<circle class="dot" cx="1020" cy="150" r="4"/>
+<polyline class="w" points="1020,150 1020,266"/>
+<polyline class="w" points="1006,266 1034,266"/>
+<polyline class="w" points="1006,274 1034,274"/>
+<polyline class="w" points="1020,274 1020,390"/>
+<text class="ref" x="1038" y="290" text-anchor="start">C2</text>
+<text class="val" x="1038" y="306" text-anchor="start">2×22µ</text>
+<text class="val" x="1038" y="322" text-anchor="start">25V</text>
+<circle class="dot" cx="1020" cy="390" r="4"/>
+<circle class="dot" cx="1070" cy="150" r="4"/>
+<polyline class="w" points="1070,150 1070,46 1100,46"/>
+<polyline class="w" points="1100,46 1120,46"/>
+<path class="sym fill" d="M1120 36L1120 56L1138 46Z"/>
+<polyline class="w" points="1139,36 1139,56"/>
+<polyline class="w" points="1139,46 1160,46"/>
+<text class="ref" x="1130" y="14" text-anchor="middle">D3</text>
+<text class="val" x="1130" y="30" text-anchor="middle">SS14</text>
+<polyline class="w" points="1160,46 1190,46"/>
+<text class="out" x="1196" y="50" text-anchor="start">5V_DEV → dev board 5V pin</text>
+<circle class="dot" cx="1110" cy="150" r="4"/>
+<polyline class="w" points="1110,150 1110,266"/>
+<polyline class="w" points="1096,266 1124,266"/>
+<polyline class="w" points="1096,274 1124,274"/>
+<polyline class="w" points="1110,274 1110,390"/>
+<text class="ref" x="1128" y="240" text-anchor="start">C7</text>
+<text class="val" x="1128" y="256" text-anchor="start">10µ</text>
+<circle class="dot" cx="1110" cy="390" r="4"/>
+<polyline class="w" points="1110,150 1160,150"/>
+<rect class="sym ic" x="1160" y="120" width="120" height="100" rx="4"/>
+<text class="ic" x="1220" y="172" text-anchor="middle">LD1117S33</text>
+<text class="pin" x="1168" y="155" text-anchor="start">3 IN</text>
+<text class="pin" x="1272" y="155" text-anchor="end">OUT 2</text>
+<text class="pin" x="1220" y="212" text-anchor="middle">1 GND</text>
+<text class="ref" x="1220" y="110" text-anchor="middle">U6</text>
+<polyline class="w" points="1220,220 1220,390"/>
+<circle class="dot" cx="1220" cy="390" r="4"/>
+<polyline class="w" points="1280,150 1540,150"/>
+<text class="net" x="1500" y="140" text-anchor="middle">3V3</text>
+<circle class="dot" cx="1340" cy="150" r="4"/>
+<polyline class="w" points="1340,150 1340,266"/>
+<polyline class="w" points="1326,266 1354,266"/>
+<polyline class="w" points="1326,274 1354,274"/>
+<polyline class="w" points="1340,274 1340,390"/>
+<text class="ref" x="1358" y="240" text-anchor="start">C3</text>
+<text class="val" x="1358" y="256" text-anchor="start">10µ</text>
+<circle class="dot" cx="1340" cy="390" r="4"/>
+<text class="out" x="1546" y="146" text-anchor="start">→ W5500, displays,</text>
+<text class="out" x="1546" y="162" text-anchor="start">expanders, I2C pull-ups</text>
+<circle class="dot" cx="1430" cy="150" r="4"/>
+<polyline class="w" points="1430,150 1430,80 1460,80"/>
+<polyline class="w" points="1460,80 1476,80"/>
+<rect class="sym fill" x="1476" y="74" width="28" height="12" rx="3"/>
+<polyline class="w" points="1504,80 1520,80"/>
+<text class="ref" x="1490" y="48" text-anchor="middle">L2</text>
+<text class="val" x="1490" y="64" text-anchor="middle">600Ω bead</text>
+<polyline class="w" points="1520,80 1550,80"/>
+<circle class="dot" cx="1550" cy="80" r="4"/>
+<polyline class="w" points="1550,80 1550,96"/>
+<polyline class="w" points="1536,96 1564,96"/>
+<polyline class="w" points="1536,104 1564,104"/>
+<polyline class="w" points="1550,104 1550,120"/>
+<path class="w" d="M1556 120h-12M1554 125h-8M1552 130h-4" transform="translate(0 0)"/>
+<text class="val" x="1564" y="108" text-anchor="start">C8 10µ</text>
+<polyline class="w" points="1550,80 1580,80"/>
+<text class="out" x="1586" y="84" text-anchor="start">→ audio board 3.3V</text>
+<text class="net" x="1706" y="395" text-anchor="start">GND</text>
+<path class="w" d="M826 408h-12M824 413h-8M822 418h-4" transform="translate(0 0)"/>
+<polyline class="w" points="820,390 820,408"/></svg>
+<figcaption>Protection first (fuse, reverse diode, TVS), then an LC filter so the buck's noise stays off the shared station supply, then the forced-PWM 5 V buck and the 3.3 V LDO. The audio board gets its 3.3 V through its own ferrite bead.</figcaption>
+</figure></div>
+</section>
+<section class="band">
+<h2>Parts</h2>
+<div class="scroll"><table>
+<thead><tr><th>Ref</th><th>Part</th><th>Package</th><th>Why</th></tr></thead>
+<tbody><tr><td>J8</td><td>2-way screw terminal, 5.08 mm</td><td>through-hole</td><td>13.8 V from the station supply.</td></tr><tr><td>F1</td><td>Polyfuse, 1 A hold, 24 V or more</td><td>1812</td><td>Trips near 2 A. The board draws about 0.3 A at 13.8 V, so start-up surges don&#x27;t trip it.</td></tr><tr><td>D1</td><td>SS34 Schottky, 3 A 40 V</td><td>SMA</td><td>Reverse-polarity protection: a reversed supply sees an open circuit. Drops about 0.4 V.</td></tr><tr><td>D2</td><td>SMBJ18A TVS, 600 W</td><td>SMB</td><td>Clamps spikes on the 13.8 V line. Stands off 18 V, so a supply running at 15 V never trips it; clamps at about 29 V, below U5&#x27;s 36 V rating (38 V absolute).</td></tr><tr><td>C1</td><td>47 uF 35 V aluminium electrolytic</td><td>6.3 mm SMD can</td><td>Bulk input cap. Its resistance damps the L1 filter and soaks up the spike when the supply is plugged in hot.</td></tr><tr><td>L1</td><td>4.7 uH shielded, 1 A or more</td><td>4 x 4 mm</td><td>With C1 and C6, keeps the buck&#x27;s switching noise off the station supply that the radio shares.</td></tr><tr><td>C6</td><td>2 x 4.7 uF 50 V ceramic, X7R</td><td>1206</td><td>Buck input caps, rated twice the input as TI asks. Right at U5&#x27;s VIN and GND pins: this loop carries the sharp switching edges, so keep it tiny.</td></tr><tr><td>C9</td><td>100 nF 50 V ceramic, X7R</td><td>0603</td><td>High-frequency input bypass, closest of all to U5&#x27;s pins.</td></tr><tr><td>R5, R6</td><td>100 k / 16.9 k, 1%</td><td>0603</td><td>EN divider: U5 starts at 8.5 V and stops below 7.5 V, so a sagging supply shuts it down cleanly. Keeps EN under VIN, as the datasheet requires.</td></tr><tr><td>U5</td><td>TI LMR51430XFDDCR</td><td>SOT-23-6</td><td>Synchronous buck, 4.5-36 V in, 3 A, fixed 500 kHz. The XF version runs forced PWM down to no load: no pulse skipping, so its spectrum is one line and its harmonics, never load-dependent bursts. No spread spectrum.</td></tr><tr><td>C10</td><td>100 nF 16 V ceramic</td><td>0603</td><td>Bootstrap cap, CB to SW.</td></tr><tr><td>L3</td><td>10 uH shielded, 4 A saturation or more</td><td>about 6 x 6 mm</td><td>0.63 A ripple at 13.8 V. Shielded keeps its field off the board. TI&#x27;s table says 6.8 uH for 3 A loads; 10 uH halves the ripple at our 1 A.</td></tr><tr><td>R3, R4</td><td>100 k / 13.7 k, 1%</td><td>0603</td><td>Feedback divider from TI&#x27;s table: 0.6 V x (1 + 100/13.7) = 4.98 V.</td></tr><tr><td>C2</td><td>2 x 22 uF 25 V ceramic, X7R</td><td>1206</td><td>5 V output caps, per TI&#x27;s table. 25 V parts keep their capacitance at 5 V.</td></tr><tr><td>R7, C11</td><td>2.2 ohm + 470 pF (fit only if needed)</td><td>0603</td><td>Optional snubber, SW to GND, to tame ringing on the switch node if a scope or the receiver shows it.</td></tr><tr><td>D3</td><td>SS14 Schottky, 1 A 40 V</td><td>SMA</td><td>Feeds the dev board&#x27;s 5V pin. When USB is plugged in, it stops the USB port&#x27;s 5 V from back-feeding our rail, and the other way round.</td></tr><tr><td>C7</td><td>10 uF 10 V ceramic</td><td>1206</td><td>LDO input cap.</td></tr><tr><td>U6</td><td>LD1117S33 (or AP7361C-33E)</td><td>SOT-223</td><td>3.3 V for everything except the ESP32, which has its own regulator on the dev board. SOT-223 spreads the 0.5 W into the board&#x27;s copper.</td></tr><tr><td>C3</td><td>10 uF 10 V ceramic</td><td>1206</td><td>LDO output cap. The LD1117 needs at least 10 uF to stay stable.</td></tr><tr><td>L2</td><td>Ferrite bead, 600 ohm at 100 MHz, 1 A</td><td>0805</td><td>Keeps display and Ethernet hash out of the audio board&#x27;s supply.</td></tr><tr><td>C8</td><td>10 uF 10 V ceramic</td><td>1206</td><td>Audio board supply cap, next to its 3.3V pin.</td></tr></tbody>
+</table></div>
+</section>
+<section class="band alt">
+<h2>Current budget</h2>
+<p>Estimates from datasheet typicals. The peaks don't all happen at once, so the totals are a ceiling.</p>
+<div class="scroll"><table class="num">
+<thead><tr><th>Load</th><th>Rail</th><th>Typical mA</th><th>Peak mA</th></tr></thead>
+<tbody><tr><td>W5500 Ethernet, 100 Mbit link</td><td>3.3 V</td><td>130</td><td>150</td></tr><tr><td>Two GC9A01 displays with backlights</td><td>3.3 V</td><td>50</td><td>70</td></tr><tr><td>Teensy audio board, headphones</td><td>3.3 V</td><td>25</td><td>60</td></tr><tr><td>Expanders and I2C pull-ups</td><td>3.3 V</td><td>3</td><td>5</td></tr><tr><td>ESP32-S3 dev board (its own 3.3 V regulator)</td><td>5 V</td><td>120</td><td>400</td></tr><tr class='sum'><td>3.3 V rail, through U6</td><td>3.3 V</td><td>208</td><td>285</td></tr><tr class='sum'><td>5 V rail, from U5 (includes the 3.3 V rail)</td><td>5 V</td><td>328</td><td>685</td></tr></tbody>
+</table></div>
+</section>
+<section class="band">
+<h2>Notes</h2>
+<ul>
+<li>The dev board's own 3V3 pins are not connected to our 3.3 V rail. Two regulators driving one rail fight each other.</li>
+<li>With only USB plugged in, the ESP32 runs but our 3.3 V rail is off. Its pins can then feed the unpowered chips through their protection diodes. Flashing alone is fine (the firmware isn't driving the pins yet), but run the firmware with 13.8 V connected.</li>
+<li>Never ground the headphone jack's sleeve: the audio board's output is capless and its sleeve sits at about 1.6 V.</li>
+<li>U5's frequency is 450 to 560 kHz depending on the part, so you can't plan where its harmonics land. Forced PWM keeps each one a narrow, steady line. If one sits on a frequency you care about, a buck with a SYNC pin, clocked from the ESP32, could move them.</li>
+<li>Keep U5, L3 and the caps in one corner, on a solid ground plane, away from the antenna and the audio board. Most of a buck's noise comes from layout, not the chip.</li>
+<li>D1 costs 0.4 V and about 0.1 W. A P-channel MOSFET in its place drops almost nothing, at the cost of one more part (a gate resistor and zener).</li>
+<li>U5 isn't a heat problem: at the 685 mA peak it loses about 0.3 W, spread through its pins into the ground and VIN copper. U6 burns 0.5 W at peak; give its tab a few square centimetres of copper.</li>
+</ul>
+</section>
+</main>
+</body>
+</html>

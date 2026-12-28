@@ -139,6 +139,14 @@ and the dev board's header rows 0.9" (22.86 mm) apart, per Espressif's PCB drawi
 outlines, edge connectors, the antenna keepout and mounting holes, drawn by
 `tools/pcb_placement.py`, which fails if parts overlap or miss their edge.
 
+**[docs/power.html](docs/power.html)** is the power supply schematic: 13.8 V
+through a polyfuse, SS34 reverse diode, SMBJ18A TVS and LC filter to an
+LMR51430XF buck (5 V) and an LD1117S33 (3.3 V), with the parts list and a
+current budget. The buck is the forced-PWM version: it stays at a fixed
+500 kHz down to no load instead of skipping pulses, so its harmonics are
+steady narrow lines. `tools/power_page.py` writes it. The stripboard still
+uses a Traco TSR 2-2450, which is easier to fit on stripboard.
+
 ## Modes: SSB, FT8, FT4
 
 A long press on the knob (0.6 s) steps SSB -> FT8 -> FT4 -> SSB.

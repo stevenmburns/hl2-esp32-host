@@ -10,6 +10,7 @@ test: test_hl2_proto test_tuning test_ssb test_resamp test_ftx golden_ep6.bin
 	$(PYTHON) -I ../../tools/wiring_page.py --check
 	$(PYTHON) -I ../../tools/stripboard.py --check
 	$(PYTHON) -I ../../tools/pcb_placement.py --check
+	$(PYTHON) -I ../../tools/power_page.py --check
 
 # Packets encoded by the independent Python fake HL2.
 golden_ep6.bin: ../../tools/fake_hl2.py
