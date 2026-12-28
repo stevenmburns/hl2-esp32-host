@@ -174,6 +174,71 @@ def svg_board(pins):
     out.append("</svg>")
     return "\n".join(out)
 
+# PCA8574 / PCF8574, DIP-16 and SO-16 (same pin numbers on both).
+CHIP_LEFT = [(1, "A0"), (2, "A1"), (3, "A2"), (4, "P0"), (5, "P1"), (6, "P2"), (7, "P3"), (8, "VSS")]
+CHIP_RIGHT = [(16, "VDD"), (15, "SDA"), (14, "SCL"), (13, "INT"), (12, "P7"), (11, "P6"), (10, "P5"), (9, "P4")]
+
+
+def expander_pins(k, x, addr, out):
+    """Chip pin name -> (tag class, text) for one expander."""
+    rail = "tag rail"
+    m = {"VDD": (rail, "3.3 V"), "VSS": (rail, "ground"),
+         "SDA": ("tag ink", f"GPIO{k['HL2_I2C_PIN_SDA']} (SDA)"),
+         "SCL": ("tag ink", f"GPIO{k['HL2_I2C_PIN_SCL']} (SCL)"),
+         "INT": ("tag ink", f"GPIO{k['HL2_IOX_PIN_INT']} (both INT)")}
+    for i in range(3):
+        m[f"A{i}"] = (rail, "3.3 V" if addr >> i & 1 else "ground")
+    for i in range(8):
+        m[f"P{i}"] = ("tag free", "spare output" if out else "spare input")
+    if out:
+        m[f"P{x['OUT_LCD_RST']}"] = ("tag red", "display RST (both)")
+        m[f"P{x['OUT_ETH_RST']}"] = ("tag blue planned", "W5500 RST *")
+        m[f"P{x['OUT_AMP_EN']}"] = ("tag amber", "amplifier SD")
+    else:
+        for bit, name in (("IN_SW_TUNE", "tuning"), ("IN_SW_VOL", "volume"),
+                          ("IN_SW_GAIN", "RF gain"), ("IN_SW_BAND", "band")):
+            m[f"P{x[bit]}"] = ("tag green", f"{name} switch")
+    return m
+
+
+def svg_expander(title, conn):
+    pitch, top, cw, tag_w, gap, leg = 26, 50, 132, 150, 10, 14
+    cx = tag_w + gap + leg
+    w = cx + cw + leg + gap + tag_w
+    h = top + pitch * 8 + 14
+    out = [f'<svg class="chip-svg" viewBox="0 0 {w} {h}" role="img" aria-label="{e(title)}: PCA8574 pinout with each pin labelled by what it connects to">']
+    out.append(f'<text class="chip-h" x="{w / 2}" y="20" text-anchor="middle">{e(title)}</text>')
+    out.append(f'<rect class="chip" x="{cx}" y="{top - 8}" width="{cw}" height="{pitch * 8 + 4}" rx="4"/>')
+    out.append(f'<path class="notch" d="M{cx + cw / 2 - 10} {top - 8} a10 10 0 0 0 20 0"/>')
+    for side, col in (("L", CHIP_LEFT), ("R", CHIP_RIGHT)):
+        for i, (num, name) in enumerate(col):
+            y = top + 10 + i * pitch
+            cls, txt = conn[name]
+            if side == "L":
+                lx, x0, tx, ta = cx - leg, cx - leg - gap - tag_w, cx + 8, "start"
+                nx, na = cx - leg - 3, "end"
+            else:
+                lx, x0, tx, ta = cx + cw, cx + cw + leg + gap, cx + cw - 8, "end"
+                nx, na = cx + cw + leg + 3, "start"
+            out.append(f'<rect class="leg" x="{lx}" y="{y - 4}" width="{leg}" height="8"/>')
+            out.append(f'<text class="chip-n" x="{tx}" y="{y + 4}" text-anchor="{ta}">{e(name)}</text>')
+            out.append(f'<text class="chip-num" x="{nx}" y="{y - 7}" text-anchor="{na}">{num}</text>')
+            lead_x = x0 + tag_w if side == "L" else x0
+            out.append(f'<line class="lead" x1="{lead_x}" y1="{y}" x2="{lx + (0 if side == "L" else leg)}" y2="{y}"/>')
+            out.append(f'<rect class="{cls}" x="{x0}" y="{y - 10}" width="{tag_w}" height="20" rx="10"/>')
+            out.append(f'<text class="{cls} t" x="{x0 + tag_w / 2}" y="{y + 4}" text-anchor="middle">{e(txt)}</text>')
+    out.append("</svg>")
+    return "\n".join(out)
+
+
+def expander_figures(k, x):
+    if k.get("HL2_IOX") != "y":
+        return ""
+    figs = []
+    for addr, out, name in ((k["HL2_IOX_IN_ADDR"], False, "Input"), (k["HL2_IOX_OUT_ADDR"], True, "Output")):
+        figs.append(f"<figure>{svg_expander(f'{name} expander at 0x{addr:02X}', expander_pins(k, x, addr, out))}</figure>")
+    return "".join(figs)
+
 
 def module_cards(k, x, encs):
     sw = lambda bit: f"input expander P{x[bit]}"
@@ -292,6 +357,10 @@ rect.tag.planned{{fill:var(--bg)}}text.tag.planned.t{{fill:var(--ink)}}
 rect.tag.rail{{fill:none;stroke:var(--mute)}}text.tag.rail.t{{fill:var(--ink)}}
 rect.tag.res{{fill:none;stroke:var(--line);stroke-dasharray:3 3}}text.tag.res.t{{fill:var(--mute)}}
 rect.tag.free{{fill:none;stroke:var(--line)}}text.tag.free.t{{fill:var(--mute)}}
+.chips{{display:flex;flex-wrap:wrap;gap:12px 32px;justify-content:center}}.chips figure{{flex:1 1 440px;max-width:560px}}
+figure svg.chip-svg{{min-width:500px;max-width:560px}}.chips figure{{overflow-x:auto}}
+.chip{{fill:#23272e;stroke:#4a505a}}.notch{{fill:var(--bg);stroke:#4a505a}}.leg{{fill:#b9bec6}}
+.chip-n{{fill:#f2f4f7;font-weight:600}}.chip-num{{fill:var(--mute);font-size:10px}}.chip-h{{fill:var(--ink);font-weight:800;font-size:14px}}
 .cards{{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:18px}}
 .card{{border-top:6px solid var(--c);padding-top:10px}}
 .card table{{width:100%;border-collapse:collapse;font-size:15px}}
@@ -305,7 +374,7 @@ rect.tag.free{{fill:none;stroke:var(--line)}}text.tag.free.t{{fill:var(--mute)}}
 .notes li{{margin-bottom:6px;max-width:75ch}}
 .alt{{background:light-dark(#f3f4f6,#151a22)}}
 @media print{{:root{{color-scheme:light}}body{{font-size:11px}}.band{{padding:10px 0}}.alt{{background:none}}
-h1{{font-size:24px}}figure svg{{min-width:0;max-width:100%;max-height:8.2in;width:auto}}.card,.power li,figure{{break-inside:avoid}}
+h1{{font-size:24px}}figure svg{{min-width:0;max-width:100%;max-height:8.2in;width:auto}}.card,.power li,figure,.chips{{break-inside:avoid}}figure svg.chip-svg{{min-width:0;max-height:3.2in}}.newpage{{break-before:page}}.chips{{flex-wrap:nowrap;gap:12px}}.chips figure{{flex:1 1 0}}
 .cards{{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}}.card{{padding-top:4px}}.card h3{{font-size:12px;margin:0 0 2px}}
 .card table{{font-size:9.5px}}.card td{{padding:1px 0}}h2{{font-size:16px;margin:0 0 6px}}.band:first-child{{break-after:page}}
 .power li{{padding:6px 10px 6px 0;flex-basis:90px}}.power span,.notes{{font-size:9.5px}}.notes li{{margin-bottom:2px}}.band+.band{{padding-top:6px}}}}
@@ -329,6 +398,17 @@ h1{{font-size:24px}}figure svg{{min-width:0;max-width:100%;max-height:8.2in;widt
 <div class="cards">
 {module_cards(k, x, encs)}
 </div>
+</section>
+<section class="band newpage">
+<h2>I/O expanders: PCA8574 pinout</h2>
+<p>Chip pin numbers are the same on the DIP-16 and SO-16 packages, and the PCF8574 matches the PCA8574. A breakout board brings the same names out to its headers, usually VCC, GND, SDA, SCL and INT at each end and P0 to P7 along one side, with A0 to A2 as jumpers or solder pads. Wire by the silkscreen labels, not by position.</p>
+<div class="chips">{expander_figures(k, x)}</div>
+<ul class="notes">
+<li>Set the address jumpers before fitting: many boards ship with all three high (0x27). A PCF8574A answers at 0x38 to 0x3F instead; change the addresses in menuconfig to match.</li>
+<li>Power both boards from 3.3 V: their SDA, SCL and INT pull-ups go to whatever VCC is.</li>
+<li>The INT pin must reach a header. LCD backpack boards (PCF8574 soldered to a 1602 display adapter) usually leave it unconnected.</li>
+<li>An output set high only sources about 0.1 mA, but low sinks 25 mA. Wire any LED from 3.3 V through a resistor to the pin, so low turns it on.</li>
+</ul>
 </section>
 <section class="band">
 <h2>Power from the station supply</h2>

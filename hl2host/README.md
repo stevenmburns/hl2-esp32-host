@@ -96,7 +96,10 @@ go straight to a GPIO by setting its pin in menuconfig.
 
 **[docs/wiring.html](docs/wiring.html)** is the wiring diagram: every
 header pin and every module's connections, including the parts wired for
-but not yet used (W5500, second display, microphone). It is generated
+but not yet used (W5500, second display, microphone), and a PCA8574
+pinout for each expander with what every pin connects to and notes on
+breakout boards (address jumpers, 3.3 V power, INT). A printable copy is
+in [docs/wiring.pdf](docs/wiring.pdf). It is generated
 from the menuconfig defaults by `python3 -I tools/wiring_page.py`, and
 `make -C test` fails if it is out of date. At boot the firmware also
 checks the configured pins and logs any GPIO used twice.

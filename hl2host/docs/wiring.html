@@ -41,6 +41,10 @@ rect.tag.planned{fill:var(--bg)}text.tag.planned.t{fill:var(--ink)}
 rect.tag.rail{fill:none;stroke:var(--mute)}text.tag.rail.t{fill:var(--ink)}
 rect.tag.res{fill:none;stroke:var(--line);stroke-dasharray:3 3}text.tag.res.t{fill:var(--mute)}
 rect.tag.free{fill:none;stroke:var(--line)}text.tag.free.t{fill:var(--mute)}
+.chips{display:flex;flex-wrap:wrap;gap:12px 32px;justify-content:center}.chips figure{flex:1 1 440px;max-width:560px}
+figure svg.chip-svg{min-width:500px;max-width:560px}.chips figure{overflow-x:auto}
+.chip{fill:#23272e;stroke:#4a505a}.notch{fill:var(--bg);stroke:#4a505a}.leg{fill:#b9bec6}
+.chip-n{fill:#f2f4f7;font-weight:600}.chip-num{fill:var(--mute);font-size:10px}.chip-h{fill:var(--ink);font-weight:800;font-size:14px}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:18px}
 .card{border-top:6px solid var(--c);padding-top:10px}
 .card table{width:100%;border-collapse:collapse;font-size:15px}
@@ -54,7 +58,7 @@ rect.tag.free{fill:none;stroke:var(--line)}text.tag.free.t{fill:var(--mute)}
 .notes li{margin-bottom:6px;max-width:75ch}
 .alt{background:light-dark(#f3f4f6,#151a22)}
 @media print{:root{color-scheme:light}body{font-size:11px}.band{padding:10px 0}.alt{background:none}
-h1{font-size:24px}figure svg{min-width:0;max-width:100%;max-height:8.2in;width:auto}.card,.power li,figure{break-inside:avoid}
+h1{font-size:24px}figure svg{min-width:0;max-width:100%;max-height:8.2in;width:auto}.card,.power li,figure,.chips{break-inside:avoid}figure svg.chip-svg{min-width:0;max-height:3.2in}.newpage{break-before:page}.chips{flex-wrap:nowrap;gap:12px}.chips figure{flex:1 1 0}
 .cards{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.card{padding-top:4px}.card h3{font-size:12px;margin:0 0 2px}
 .card table{font-size:9.5px}.card td{padding:1px 0}h2{font-size:16px;margin:0 0 6px}.band:first-child{break-after:page}
 .power li{padding:6px 10px 6px 0;flex-basis:90px}.power span,.notes{font-size:9.5px}.notes li{margin-bottom:2px}.band+.band{padding-top:6px}}
@@ -317,6 +321,217 @@ h1{font-size:24px}figure svg{min-width:0;max-width:100%;max-height:8.2in;width:a
 <section class="card ink"><h3>Input expander: PCA8574 at 0x20</h3><table><tr><td>VCC / GND</td><td>3.3 V / ground</td></tr><tr><td>SDA / SCL</td><td>GPIO6 / GPIO38</td></tr><tr><td>INT</td><td>GPIO3 (joined with the other INT)</td></tr><tr><td>A2 A1 A0</td><td>000 (0 = ground, 1 = 3.3 V)</td></tr><tr><td>P0-P3</td><td>tuning, volume, RF gain, band switches</td></tr><tr><td>P4-P7</td><td>spare inputs</td></tr></table></section>
 <section class="card ink"><h3>Output expander: PCA8574 at 0x21</h3><table><tr><td>VCC / GND</td><td>3.3 V / ground</td></tr><tr><td>SDA / SCL, INT</td><td>same as the input expander</td></tr><tr><td>A2 A1 A0</td><td>001</td></tr><tr><td>P0</td><td>display RST (both)</td></tr><tr><td>P1</td><td>W5500 RST</td></tr><tr><td>P2</td><td>amplifier SD</td></tr><tr><td>P3-P7</td><td>spare outputs (LEDs: from 3.3 V, low = on)</td></tr></table></section>
 </div>
+</section>
+<section class="band newpage">
+<h2>I/O expanders: PCA8574 pinout</h2>
+<p>Chip pin numbers are the same on the DIP-16 and SO-16 packages, and the PCF8574 matches the PCA8574. A breakout board brings the same names out to its headers, usually VCC, GND, SDA, SCL and INT at each end and P0 to P7 along one side, with A0 to A2 as jumpers or solder pads. Wire by the silkscreen labels, not by position.</p>
+<div class="chips"><figure><svg class="chip-svg" viewBox="0 0 480 272" role="img" aria-label="Input expander at 0x20: PCA8574 pinout with each pin labelled by what it connects to">
+<text class="chip-h" x="240.0" y="20" text-anchor="middle">Input expander at 0x20</text>
+<rect class="chip" x="174" y="42" width="132" height="212" rx="4"/>
+<path class="notch" d="M230.0 42 a10 10 0 0 0 20 0"/>
+<rect class="leg" x="160" y="56" width="14" height="8"/>
+<text class="chip-n" x="182" y="64" text-anchor="start">A0</text>
+<text class="chip-num" x="157" y="53" text-anchor="end">1</text>
+<line class="lead" x1="150" y1="60" x2="160" y2="60"/>
+<rect class="tag rail" x="0" y="50" width="150" height="20" rx="10"/>
+<text class="tag rail t" x="75.0" y="64" text-anchor="middle">ground</text>
+<rect class="leg" x="160" y="82" width="14" height="8"/>
+<text class="chip-n" x="182" y="90" text-anchor="start">A1</text>
+<text class="chip-num" x="157" y="79" text-anchor="end">2</text>
+<line class="lead" x1="150" y1="86" x2="160" y2="86"/>
+<rect class="tag rail" x="0" y="76" width="150" height="20" rx="10"/>
+<text class="tag rail t" x="75.0" y="90" text-anchor="middle">ground</text>
+<rect class="leg" x="160" y="108" width="14" height="8"/>
+<text class="chip-n" x="182" y="116" text-anchor="start">A2</text>
+<text class="chip-num" x="157" y="105" text-anchor="end">3</text>
+<line class="lead" x1="150" y1="112" x2="160" y2="112"/>
+<rect class="tag rail" x="0" y="102" width="150" height="20" rx="10"/>
+<text class="tag rail t" x="75.0" y="116" text-anchor="middle">ground</text>
+<rect class="leg" x="160" y="134" width="14" height="8"/>
+<text class="chip-n" x="182" y="142" text-anchor="start">P0</text>
+<text class="chip-num" x="157" y="131" text-anchor="end">4</text>
+<line class="lead" x1="150" y1="138" x2="160" y2="138"/>
+<rect class="tag green" x="0" y="128" width="150" height="20" rx="10"/>
+<text class="tag green t" x="75.0" y="142" text-anchor="middle">tuning switch</text>
+<rect class="leg" x="160" y="160" width="14" height="8"/>
+<text class="chip-n" x="182" y="168" text-anchor="start">P1</text>
+<text class="chip-num" x="157" y="157" text-anchor="end">5</text>
+<line class="lead" x1="150" y1="164" x2="160" y2="164"/>
+<rect class="tag green" x="0" y="154" width="150" height="20" rx="10"/>
+<text class="tag green t" x="75.0" y="168" text-anchor="middle">volume switch</text>
+<rect class="leg" x="160" y="186" width="14" height="8"/>
+<text class="chip-n" x="182" y="194" text-anchor="start">P2</text>
+<text class="chip-num" x="157" y="183" text-anchor="end">6</text>
+<line class="lead" x1="150" y1="190" x2="160" y2="190"/>
+<rect class="tag green" x="0" y="180" width="150" height="20" rx="10"/>
+<text class="tag green t" x="75.0" y="194" text-anchor="middle">RF gain switch</text>
+<rect class="leg" x="160" y="212" width="14" height="8"/>
+<text class="chip-n" x="182" y="220" text-anchor="start">P3</text>
+<text class="chip-num" x="157" y="209" text-anchor="end">7</text>
+<line class="lead" x1="150" y1="216" x2="160" y2="216"/>
+<rect class="tag green" x="0" y="206" width="150" height="20" rx="10"/>
+<text class="tag green t" x="75.0" y="220" text-anchor="middle">band switch</text>
+<rect class="leg" x="160" y="238" width="14" height="8"/>
+<text class="chip-n" x="182" y="246" text-anchor="start">VSS</text>
+<text class="chip-num" x="157" y="235" text-anchor="end">8</text>
+<line class="lead" x1="150" y1="242" x2="160" y2="242"/>
+<rect class="tag rail" x="0" y="232" width="150" height="20" rx="10"/>
+<text class="tag rail t" x="75.0" y="246" text-anchor="middle">ground</text>
+<rect class="leg" x="306" y="56" width="14" height="8"/>
+<text class="chip-n" x="298" y="64" text-anchor="end">VDD</text>
+<text class="chip-num" x="323" y="53" text-anchor="start">16</text>
+<line class="lead" x1="330" y1="60" x2="320" y2="60"/>
+<rect class="tag rail" x="330" y="50" width="150" height="20" rx="10"/>
+<text class="tag rail t" x="405.0" y="64" text-anchor="middle">3.3 V</text>
+<rect class="leg" x="306" y="82" width="14" height="8"/>
+<text class="chip-n" x="298" y="90" text-anchor="end">SDA</text>
+<text class="chip-num" x="323" y="79" text-anchor="start">15</text>
+<line class="lead" x1="330" y1="86" x2="320" y2="86"/>
+<rect class="tag ink" x="330" y="76" width="150" height="20" rx="10"/>
+<text class="tag ink t" x="405.0" y="90" text-anchor="middle">GPIO6 (SDA)</text>
+<rect class="leg" x="306" y="108" width="14" height="8"/>
+<text class="chip-n" x="298" y="116" text-anchor="end">SCL</text>
+<text class="chip-num" x="323" y="105" text-anchor="start">14</text>
+<line class="lead" x1="330" y1="112" x2="320" y2="112"/>
+<rect class="tag ink" x="330" y="102" width="150" height="20" rx="10"/>
+<text class="tag ink t" x="405.0" y="116" text-anchor="middle">GPIO38 (SCL)</text>
+<rect class="leg" x="306" y="134" width="14" height="8"/>
+<text class="chip-n" x="298" y="142" text-anchor="end">INT</text>
+<text class="chip-num" x="323" y="131" text-anchor="start">13</text>
+<line class="lead" x1="330" y1="138" x2="320" y2="138"/>
+<rect class="tag ink" x="330" y="128" width="150" height="20" rx="10"/>
+<text class="tag ink t" x="405.0" y="142" text-anchor="middle">GPIO3 (both INT)</text>
+<rect class="leg" x="306" y="160" width="14" height="8"/>
+<text class="chip-n" x="298" y="168" text-anchor="end">P7</text>
+<text class="chip-num" x="323" y="157" text-anchor="start">12</text>
+<line class="lead" x1="330" y1="164" x2="320" y2="164"/>
+<rect class="tag free" x="330" y="154" width="150" height="20" rx="10"/>
+<text class="tag free t" x="405.0" y="168" text-anchor="middle">spare input</text>
+<rect class="leg" x="306" y="186" width="14" height="8"/>
+<text class="chip-n" x="298" y="194" text-anchor="end">P6</text>
+<text class="chip-num" x="323" y="183" text-anchor="start">11</text>
+<line class="lead" x1="330" y1="190" x2="320" y2="190"/>
+<rect class="tag free" x="330" y="180" width="150" height="20" rx="10"/>
+<text class="tag free t" x="405.0" y="194" text-anchor="middle">spare input</text>
+<rect class="leg" x="306" y="212" width="14" height="8"/>
+<text class="chip-n" x="298" y="220" text-anchor="end">P5</text>
+<text class="chip-num" x="323" y="209" text-anchor="start">10</text>
+<line class="lead" x1="330" y1="216" x2="320" y2="216"/>
+<rect class="tag free" x="330" y="206" width="150" height="20" rx="10"/>
+<text class="tag free t" x="405.0" y="220" text-anchor="middle">spare input</text>
+<rect class="leg" x="306" y="238" width="14" height="8"/>
+<text class="chip-n" x="298" y="246" text-anchor="end">P4</text>
+<text class="chip-num" x="323" y="235" text-anchor="start">9</text>
+<line class="lead" x1="330" y1="242" x2="320" y2="242"/>
+<rect class="tag free" x="330" y="232" width="150" height="20" rx="10"/>
+<text class="tag free t" x="405.0" y="246" text-anchor="middle">spare input</text>
+</svg></figure><figure><svg class="chip-svg" viewBox="0 0 480 272" role="img" aria-label="Output expander at 0x21: PCA8574 pinout with each pin labelled by what it connects to">
+<text class="chip-h" x="240.0" y="20" text-anchor="middle">Output expander at 0x21</text>
+<rect class="chip" x="174" y="42" width="132" height="212" rx="4"/>
+<path class="notch" d="M230.0 42 a10 10 0 0 0 20 0"/>
+<rect class="leg" x="160" y="56" width="14" height="8"/>
+<text class="chip-n" x="182" y="64" text-anchor="start">A0</text>
+<text class="chip-num" x="157" y="53" text-anchor="end">1</text>
+<line class="lead" x1="150" y1="60" x2="160" y2="60"/>
+<rect class="tag rail" x="0" y="50" width="150" height="20" rx="10"/>
+<text class="tag rail t" x="75.0" y="64" text-anchor="middle">3.3 V</text>
+<rect class="leg" x="160" y="82" width="14" height="8"/>
+<text class="chip-n" x="182" y="90" text-anchor="start">A1</text>
+<text class="chip-num" x="157" y="79" text-anchor="end">2</text>
+<line class="lead" x1="150" y1="86" x2="160" y2="86"/>
+<rect class="tag rail" x="0" y="76" width="150" height="20" rx="10"/>
+<text class="tag rail t" x="75.0" y="90" text-anchor="middle">ground</text>
+<rect class="leg" x="160" y="108" width="14" height="8"/>
+<text class="chip-n" x="182" y="116" text-anchor="start">A2</text>
+<text class="chip-num" x="157" y="105" text-anchor="end">3</text>
+<line class="lead" x1="150" y1="112" x2="160" y2="112"/>
+<rect class="tag rail" x="0" y="102" width="150" height="20" rx="10"/>
+<text class="tag rail t" x="75.0" y="116" text-anchor="middle">ground</text>
+<rect class="leg" x="160" y="134" width="14" height="8"/>
+<text class="chip-n" x="182" y="142" text-anchor="start">P0</text>
+<text class="chip-num" x="157" y="131" text-anchor="end">4</text>
+<line class="lead" x1="150" y1="138" x2="160" y2="138"/>
+<rect class="tag red" x="0" y="128" width="150" height="20" rx="10"/>
+<text class="tag red t" x="75.0" y="142" text-anchor="middle">display RST (both)</text>
+<rect class="leg" x="160" y="160" width="14" height="8"/>
+<text class="chip-n" x="182" y="168" text-anchor="start">P1</text>
+<text class="chip-num" x="157" y="157" text-anchor="end">5</text>
+<line class="lead" x1="150" y1="164" x2="160" y2="164"/>
+<rect class="tag blue planned" x="0" y="154" width="150" height="20" rx="10"/>
+<text class="tag blue planned t" x="75.0" y="168" text-anchor="middle">W5500 RST *</text>
+<rect class="leg" x="160" y="186" width="14" height="8"/>
+<text class="chip-n" x="182" y="194" text-anchor="start">P2</text>
+<text class="chip-num" x="157" y="183" text-anchor="end">6</text>
+<line class="lead" x1="150" y1="190" x2="160" y2="190"/>
+<rect class="tag amber" x="0" y="180" width="150" height="20" rx="10"/>
+<text class="tag amber t" x="75.0" y="194" text-anchor="middle">amplifier SD</text>
+<rect class="leg" x="160" y="212" width="14" height="8"/>
+<text class="chip-n" x="182" y="220" text-anchor="start">P3</text>
+<text class="chip-num" x="157" y="209" text-anchor="end">7</text>
+<line class="lead" x1="150" y1="216" x2="160" y2="216"/>
+<rect class="tag free" x="0" y="206" width="150" height="20" rx="10"/>
+<text class="tag free t" x="75.0" y="220" text-anchor="middle">spare output</text>
+<rect class="leg" x="160" y="238" width="14" height="8"/>
+<text class="chip-n" x="182" y="246" text-anchor="start">VSS</text>
+<text class="chip-num" x="157" y="235" text-anchor="end">8</text>
+<line class="lead" x1="150" y1="242" x2="160" y2="242"/>
+<rect class="tag rail" x="0" y="232" width="150" height="20" rx="10"/>
+<text class="tag rail t" x="75.0" y="246" text-anchor="middle">ground</text>
+<rect class="leg" x="306" y="56" width="14" height="8"/>
+<text class="chip-n" x="298" y="64" text-anchor="end">VDD</text>
+<text class="chip-num" x="323" y="53" text-anchor="start">16</text>
+<line class="lead" x1="330" y1="60" x2="320" y2="60"/>
+<rect class="tag rail" x="330" y="50" width="150" height="20" rx="10"/>
+<text class="tag rail t" x="405.0" y="64" text-anchor="middle">3.3 V</text>
+<rect class="leg" x="306" y="82" width="14" height="8"/>
+<text class="chip-n" x="298" y="90" text-anchor="end">SDA</text>
+<text class="chip-num" x="323" y="79" text-anchor="start">15</text>
+<line class="lead" x1="330" y1="86" x2="320" y2="86"/>
+<rect class="tag ink" x="330" y="76" width="150" height="20" rx="10"/>
+<text class="tag ink t" x="405.0" y="90" text-anchor="middle">GPIO6 (SDA)</text>
+<rect class="leg" x="306" y="108" width="14" height="8"/>
+<text class="chip-n" x="298" y="116" text-anchor="end">SCL</text>
+<text class="chip-num" x="323" y="105" text-anchor="start">14</text>
+<line class="lead" x1="330" y1="112" x2="320" y2="112"/>
+<rect class="tag ink" x="330" y="102" width="150" height="20" rx="10"/>
+<text class="tag ink t" x="405.0" y="116" text-anchor="middle">GPIO38 (SCL)</text>
+<rect class="leg" x="306" y="134" width="14" height="8"/>
+<text class="chip-n" x="298" y="142" text-anchor="end">INT</text>
+<text class="chip-num" x="323" y="131" text-anchor="start">13</text>
+<line class="lead" x1="330" y1="138" x2="320" y2="138"/>
+<rect class="tag ink" x="330" y="128" width="150" height="20" rx="10"/>
+<text class="tag ink t" x="405.0" y="142" text-anchor="middle">GPIO3 (both INT)</text>
+<rect class="leg" x="306" y="160" width="14" height="8"/>
+<text class="chip-n" x="298" y="168" text-anchor="end">P7</text>
+<text class="chip-num" x="323" y="157" text-anchor="start">12</text>
+<line class="lead" x1="330" y1="164" x2="320" y2="164"/>
+<rect class="tag free" x="330" y="154" width="150" height="20" rx="10"/>
+<text class="tag free t" x="405.0" y="168" text-anchor="middle">spare output</text>
+<rect class="leg" x="306" y="186" width="14" height="8"/>
+<text class="chip-n" x="298" y="194" text-anchor="end">P6</text>
+<text class="chip-num" x="323" y="183" text-anchor="start">11</text>
+<line class="lead" x1="330" y1="190" x2="320" y2="190"/>
+<rect class="tag free" x="330" y="180" width="150" height="20" rx="10"/>
+<text class="tag free t" x="405.0" y="194" text-anchor="middle">spare output</text>
+<rect class="leg" x="306" y="212" width="14" height="8"/>
+<text class="chip-n" x="298" y="220" text-anchor="end">P5</text>
+<text class="chip-num" x="323" y="209" text-anchor="start">10</text>
+<line class="lead" x1="330" y1="216" x2="320" y2="216"/>
+<rect class="tag free" x="330" y="206" width="150" height="20" rx="10"/>
+<text class="tag free t" x="405.0" y="220" text-anchor="middle">spare output</text>
+<rect class="leg" x="306" y="238" width="14" height="8"/>
+<text class="chip-n" x="298" y="246" text-anchor="end">P4</text>
+<text class="chip-num" x="323" y="235" text-anchor="start">9</text>
+<line class="lead" x1="330" y1="242" x2="320" y2="242"/>
+<rect class="tag free" x="330" y="232" width="150" height="20" rx="10"/>
+<text class="tag free t" x="405.0" y="246" text-anchor="middle">spare output</text>
+</svg></figure></div>
+<ul class="notes">
+<li>Set the address jumpers before fitting: many boards ship with all three high (0x27). A PCF8574A answers at 0x38 to 0x3F instead; change the addresses in menuconfig to match.</li>
+<li>Power both boards from 3.3 V: their SDA, SCL and INT pull-ups go to whatever VCC is.</li>
+<li>The INT pin must reach a header. LCD backpack boards (PCF8574 soldered to a 1602 display adapter) usually leave it unconnected.</li>
+<li>An output set high only sources about 0.1 mA, but low sinks 25 mA. Wire any LED from 3.3 V through a resistor to the pin, so low turns it on.</li>
+</ul>
 </section>
 <section class="band">
 <h2>Power from the station supply</h2>
