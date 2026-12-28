@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HL2 host PCB placement</title>
+<meta name="claude:search" content="To-scale placement sketch of the ESP32-S3 Hermes-Lite 2 host on a 100 by 100 mm PCB: dev board, Teensy audio board, W5500 module, power and connectors, checked for overlaps and edge access.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e1116);--ink:light-dark(#111,#e8eaee);--mute:light-dark(#5b6270,#9aa3b2);--line:light-dark(#d9dce2,#2a303a);--red:#e6261f}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1100px;margin:0 auto}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.alt{background:light-dark(#f3f4f6,#151a22)}
+h1{font-size:clamp(32px,5vw,50px);line-height:1.05;font-weight:800;margin:0 0 10px}
+h2{font-size:24px;margin:0 0 14px}
+p,li{max-width:72ch}
+.lede{color:var(--mute)}
+.stats{display:flex;flex-wrap:wrap;gap:10px 40px;margin:18px 0}
+.stat{display:flex;flex-direction:column}.stat b{font-size:30px;font-weight:800;line-height:1.1}.stat span{color:var(--mute);font-size:14px}
+.warn{border:3px solid var(--red);padding:14px 18px;margin:16px 0}
+.scroll{overflow-x:auto}
+figure{margin:0}
+figure svg{display:block;width:100%;max-width:720px;min-width:520px;height:auto;margin:0 auto}
+figcaption{color:var(--mute);font-size:14px;margin-top:8px;text-align:center}
+.board{fill:light-dark(#e9f3ec,#13261b);stroke:light-dark(#1d6b45,#3f9b6b);stroke-width:2}
+.grid{stroke:light-dark(#cfe0d4,#1f3a2a);stroke-width:1}
+.tick{fill:var(--mute);font-size:12px}
+.mod{fill:color-mix(in srgb,var(--c) 14%,transparent);stroke:var(--c);stroke-width:2;stroke-dasharray:7 4}
+.part{fill:color-mix(in srgb,var(--c) 70%,var(--bg));stroke:var(--c);stroke-width:1}
+.ko{fill:url(#none);fill:color-mix(in srgb,var(--red) 10%,transparent);stroke:var(--red);stroke-width:1.5;stroke-dasharray:3 3}
+.mlabel{fill:var(--c);font-size:14px;font-weight:800;stroke:light-dark(#e9f3ec,#13261b);stroke-width:5px;paint-order:stroke;stroke-linejoin:round}
+.plabel{fill:light-dark(#fff,#0e1116);font-weight:600}
+.klabel{fill:var(--red);font-size:12px;font-weight:600}
+.hole{fill:none;stroke:var(--mute);stroke-width:1.5}.drill{fill:var(--mute)}
+.edge{fill:var(--ink);font-size:13px;font-weight:600}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--mute)}
+td:nth-child(3),td:nth-child(4){white-space:nowrap;font-variant-numeric:tabular-nums}
+@media print{.band{padding:12px 0}figure svg{min-width:0;max-height:6.5in}.alt{background:none}}
+</style>
+</head>
+<body>
+<main>
+<section class="band">
+<h1>HL2 host on a 100 x 100 mm PCB</h1>
+<p class="lede">Every part drawn to scale, to check the fit before laying the board out in KiCad. Connectors to the outside world sit on the rear (left) edge; the headphone jack and the cables to the front panel are on the right.</p>
+<div class="stats"><div class="stat"><b>100 x 100 mm (15.5 sq in)</b><span>Board</span></div><div class="stat"><b>44% of the board</b><span>Under modules</span></div><div class="stat"><b>10% more</b><span>Other parts</span></div><div class="stat"><b>0</b><span>Overlaps</span></div></div>
+
+</section>
+<section class="band alt">
+<div class="scroll"><figure>
+<svg viewBox="0 0 712 712" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Parts placed to scale on a 100 by 100 mm board">
+<rect class="board" x="56" y="56" width="600" height="600" rx="6"/>
+<line class="grid" x1="116" y1="56" x2="116" y2="656"/>
+<line class="grid" x1="56" y1="116" x2="656" y2="116"/>
+<line class="grid" x1="176" y1="56" x2="176" y2="656"/>
+<line class="grid" x1="56" y1="176" x2="656" y2="176"/>
+<line class="grid" x1="236" y1="56" x2="236" y2="656"/>
+<line class="grid" x1="56" y1="236" x2="656" y2="236"/>
+<line class="grid" x1="296" y1="56" x2="296" y2="656"/>
+<line class="grid" x1="56" y1="296" x2="656" y2="296"/>
+<line class="grid" x1="356" y1="56" x2="356" y2="656"/>
+<line class="grid" x1="56" y1="356" x2="656" y2="356"/>
+<line class="grid" x1="416" y1="56" x2="416" y2="656"/>
+<line class="grid" x1="56" y1="416" x2="656" y2="416"/>
+<line class="grid" x1="476" y1="56" x2="476" y2="656"/>
+<line class="grid" x1="56" y1="476" x2="656" y2="476"/>
+<line class="grid" x1="536" y1="56" x2="536" y2="656"/>
+<line class="grid" x1="56" y1="536" x2="656" y2="536"/>
+<line class="grid" x1="596" y1="56" x2="596" y2="656"/>
+<line class="grid" x1="56" y1="596" x2="656" y2="596"/>
+<text class="tick" x="56" y="46" text-anchor="middle">0</text>
+<text class="tick" x="48" y="60" text-anchor="end">0</text>
+<text class="tick" x="176" y="46" text-anchor="middle">20</text>
+<text class="tick" x="48" y="180" text-anchor="end">20</text>
+<text class="tick" x="296" y="46" text-anchor="middle">40</text>
+<text class="tick" x="48" y="300" text-anchor="end">40</text>
+<text class="tick" x="416" y="46" text-anchor="middle">60</text>
+<text class="tick" x="48" y="420" text-anchor="end">60</text>
+<text class="tick" x="536" y="46" text-anchor="middle">80</text>
+<text class="tick" x="48" y="540" text-anchor="end">80</text>
+<text class="tick" x="656" y="46" text-anchor="middle">100</text>
+<text class="tick" x="48" y="660" text-anchor="end">100</text>
+<rect class="ko" style="--c:#e6261f" x="434" y="452" width="102" height="180"/>
+<text class="klabel" x="485" y="610" text-anchor="middle">antenna</text><text class="klabel" x="485" y="624" text-anchor="middle">keepout</text>
+<rect class="part" style="--c:#1d6b45" x="96.38" y="464" width="335.28" height="15.24"/>
+<rect class="part" style="--c:#1d6b45" x="96.38" y="601.16" width="335.28" height="15.24"/>
+<rect class="part" style="--c:#c2410c" x="491.66" y="98" width="15.24" height="213.36"/>
+<rect class="part" style="--c:#c2410c" x="583.1" y="98" width="15.24" height="213.36"/>
+<rect class="part" style="--c:#0a5cff" x="332" y="323.9" width="30.48" height="76.2"/>
+<rect class="part" style="--c:#0e7490" x="128" y="500" width="60" height="45.6"/>
+<text class="plabel" style="font-size:11px" x="158" y="526.467" text-anchor="middle">U4</text>
+<rect class="part" style="--c:#0e7490" x="224" y="500" width="60" height="45.6"/>
+<text class="plabel" style="font-size:11px" x="254" y="526.467" text-anchor="middle">U3</text>
+<rect class="part" style="--c:#0e7490" x="128" y="566" width="19.2" height="10.8"/>
+<text class="plabel" style="font-size:9px" x="137.6" y="574.4" text-anchor="middle">R1</text>
+<rect class="part" style="--c:#0e7490" x="167" y="566" width="19.2" height="10.8"/>
+<text class="plabel" style="font-size:9px" x="176.6" y="574.4" text-anchor="middle">R2</text>
+<rect class="part" style="--c:#0e7490" x="206" y="566" width="19.2" height="10.8"/>
+<text class="plabel" style="font-size:9px" x="215.6" y="574.4" text-anchor="middle">C4</text>
+<rect class="part" style="--c:#0e7490" x="245" y="566" width="19.2" height="10.8"/>
+<text class="plabel" style="font-size:9px" x="254.6" y="574.4" text-anchor="middle">C5</text>
+<rect class="part" style="--c:#7a4fd0" x="56" y="122" width="48" height="61.2"/>
+<text class="plabel" style="font-size:11px" x="80" y="156.267" text-anchor="middle">J8</text>
+<rect class="part" style="--c:#7a4fd0" x="122" y="128" width="36" height="24"/>
+<text class="plabel" style="font-size:11px" x="140" y="143.667" text-anchor="middle">F1</text>
+<rect class="part" style="--c:#7a4fd0" x="170" y="128" width="39" height="18"/>
+<text class="plabel" style="font-size:9px" x="189.5" y="140" text-anchor="middle">D1</text>
+<rect class="part" style="--c:#7a4fd0" x="170" y="158" width="39" height="18"/>
+<text class="plabel" style="font-size:9px" x="189.5" y="170" text-anchor="middle">D2</text>
+<rect class="part" style="--c:#7a4fd0" x="218" y="128" width="27" height="18"/>
+<text class="plabel" style="font-size:9px" x="231.5" y="140" text-anchor="middle">C1</text>
+<rect class="part" style="--c:#7a4fd0" x="218" y="158" width="27" height="18"/>
+<text class="plabel" style="font-size:9px" x="231.5" y="170" text-anchor="middle">L1</text>
+<rect class="part" style="--c:#7a4fd0" x="260" y="110" width="70.2" height="45.6"/>
+<text class="plabel" style="font-size:11px" x="295.1" y="136.467" text-anchor="middle">U5</text>
+<rect class="part" style="--c:#7a4fd0" x="260" y="170" width="27" height="15"/>
+<text class="plabel" style="font-size:9px" x="273.5" y="180.5" text-anchor="middle">C2</text>
+<rect class="part" style="--c:#7a4fd0" x="296" y="170" width="39" height="18"/>
+<text class="plabel" style="font-size:9px" x="315.5" y="182" text-anchor="middle">D3</text>
+<rect class="part" style="--c:#7a4fd0" x="344" y="110" width="42" height="45"/>
+<text class="plabel" style="font-size:11px" x="365" y="136.167" text-anchor="middle">U6</text>
+<rect class="part" style="--c:#7a4fd0" x="344" y="170" width="27" height="15"/>
+<text class="plabel" style="font-size:9px" x="357.5" y="180.5" text-anchor="middle">C3</text>
+<rect class="part" style="--c:#7a4fd0" x="380" y="170" width="27" height="18"/>
+<text class="plabel" style="font-size:9px" x="393.5" y="182" text-anchor="middle">L2</text>
+<rect class="part" style="--c:#b45309" x="440" y="332" width="119.4" height="34.5"/>
+<text class="plabel" style="font-size:11px" x="499.7" y="352.917" text-anchor="middle">J1</text>
+<rect class="part" style="--c:#b45309" x="440" y="392" width="119.4" height="34.5"/>
+<text class="plabel" style="font-size:11px" x="499.7" y="412.917" text-anchor="middle">J2</text>
+<rect class="part" style="--c:#be185d" x="575" y="326" width="34.5" height="74.4"/>
+<text class="plabel" style="font-size:11px" x="592.25" y="366.867" text-anchor="middle" transform="rotate(-90 592.25 363.2)">J4</text>
+<rect class="part" style="--c:#be185d" x="617" y="326" width="34.5" height="74.4"/>
+<text class="plabel" style="font-size:11px" x="634.25" y="366.867" text-anchor="middle" transform="rotate(-90 634.25 363.2)">J5</text>
+<rect class="part" style="--c:#be185d" x="575" y="416" width="34.5" height="74.4"/>
+<text class="plabel" style="font-size:11px" x="592.25" y="456.867" text-anchor="middle" transform="rotate(-90 592.25 453.2)">J6</text>
+<rect class="part" style="--c:#be185d" x="617" y="416" width="34.5" height="74.4"/>
+<text class="plabel" style="font-size:11px" x="634.25" y="456.867" text-anchor="middle" transform="rotate(-90 634.25 453.2)">J7</text>
+<rect class="part" style="--c:#0e7490" x="128" y="224" width="164.4" height="34.5"/>
+<text class="plabel" style="font-size:11px" x="210.2" y="244.917" text-anchor="middle">J10</text>
+<rect class="mod" style="--c:#1d6b45" x="50" y="464" width="382.44" height="152.4"/>
+<text class="mlabel" style="--c:#1d6b45" x="70" y="498">U1 ESP32-S3-DevKitC-1</text>
+<rect class="mod" style="--c:#1d6b45" x="432.44" y="486.2" width="42.6" height="108"/>
+<rect class="mod" style="--c:#c2410c" x="434" y="98" width="222" height="213.6"/>
+<text class="mlabel" style="--c:#c2410c" x="442" y="132">U2 Teensy audio board Rev D</text>
+<rect class="mod" style="--c:#0a5cff" x="44" y="278" width="330" height="168"/>
+<text class="mlabel" style="--c:#0a5cff" x="64" y="312">U7 W5500 module with RJ45</text>
+<circle class="hole" cx="77" cy="77" r="18"/><circle class="drill" cx="77" cy="77" r="9.6"/>
+<circle class="hole" cx="635" cy="77" r="18"/><circle class="drill" cx="635" cy="77" r="9.6"/>
+<circle class="hole" cx="77" cy="635" r="18"/><circle class="drill" cx="77" cy="635" r="9.6"/>
+<circle class="hole" cx="635" cy="635" r="18"/><circle class="drill" cx="635" cy="635" r="9.6"/>
+<text class="edge" x="14" y="356" text-anchor="middle" transform="rotate(-90 14 356)">Rear: power, Ethernet, USB</text>
+<text class="edge" x="698" y="356" text-anchor="middle" transform="rotate(90 698 356)">Front: headphones, panel cables</text>
+</svg>
+<figcaption>Dashed outlines are socketed modules standing 8.5 mm above the board; solid blocks are soldered to it. The SMD expanders sit under the dev board, between its header rows. Grid: 10 mm. Holes: M3.</figcaption>
+</figure></div>
+</section>
+<section class="band">
+<h2>Parts</h2>
+<div class="scroll"><table>
+<thead><tr><th>Ref</th><th>Part</th><th>Size, mm</th><th>At, mm</th><th>Note</th></tr></thead>
+<tbody><tr><td>U1</td><td>ESP32-S3-DevKitC-1</td><td>63.7 x 25.4</td><td>-1.0, 68.0</td><td>USB connectors on the left edge (1 mm overhang)</td></tr><tr><td>U2</td><td>Teensy audio board Rev D</td><td>37.0 x 35.6</td><td>63.0, 7.0</td><td>rows vertical; turn it so the headphone jack faces the right edge</td></tr><tr><td>U7</td><td>W5500 module with RJ45</td><td>55.0 x 28.0</td><td>-2.0, 37.0</td><td>common blue module, about 55 x 28 mm; jack overhangs the left edge</td></tr><tr><td>KO</td><td>Antenna keepout (no copper)</td><td>17.0 x 30.0</td><td>63.0, 66.0</td><td></td></tr><tr><td>U4</td><td>PCA8574 in 0x20, SOIC-16</td><td>10.0 x 7.6</td><td>12.0, 74.0</td><td></td></tr><tr><td>U3</td><td>PCA8574 out 0x21, SOIC-16</td><td>10.0 x 7.6</td><td>28.0, 74.0</td><td></td></tr><tr><td>R1</td><td>4k7 SDA, 0805</td><td>3.2 x 1.8</td><td>12.0, 85.0</td><td></td></tr><tr><td>R2</td><td>4k7 SCL, 0805</td><td>3.2 x 1.8</td><td>18.5, 85.0</td><td></td></tr><tr><td>C4</td><td>100n, 0805</td><td>3.2 x 1.8</td><td>25.0, 85.0</td><td></td></tr><tr><td>C5</td><td>100n, 0805</td><td>3.2 x 1.8</td><td>31.5, 85.0</td><td></td></tr><tr><td>J8</td><td>13.8 V in, 2-way 5.08 mm screw terminal</td><td>8.0 x 10.2</td><td>0.0, 11.0</td><td>left edge</td></tr><tr><td>F1</td><td>1 A polyfuse, 1812</td><td>6.0 x 4.0</td><td>11.0, 12.0</td><td></td></tr><tr><td>D1</td><td>SS14 reverse protection, SMA</td><td>6.5 x 3.0</td><td>19.0, 12.0</td><td></td></tr><tr><td>D2</td><td>SMAJ18A TVS, SMA</td><td>6.5 x 3.0</td><td>19.0, 17.0</td><td></td></tr><tr><td>C1</td><td>10u 35V, 1210</td><td>4.5 x 3.0</td><td>27.0, 12.0</td><td></td></tr><tr><td>L1</td><td>LC filter, 1210</td><td>4.5 x 3.0</td><td>27.0, 17.0</td><td></td></tr><tr><td>U5</td><td>TSR 2-2450 to 5 V, SIP-3</td><td>11.7 x 7.6</td><td>34.0, 9.0</td><td></td></tr><tr><td>C2</td><td>22u, 1206</td><td>4.5 x 2.5</td><td>34.0, 19.0</td><td></td></tr><tr><td>D3</td><td>SS14 into 5V_DEV, SMA</td><td>6.5 x 3.0</td><td>40.0, 19.0</td><td></td></tr><tr><td>U6</td><td>LD1117-3.3, SOT-223</td><td>7.0 x 7.5</td><td>48.0, 9.0</td><td></td></tr><tr><td>C3</td><td>10u, 1206</td><td>4.5 x 2.5</td><td>48.0, 19.0</td><td></td></tr><tr><td>L2</td><td>LC filter, 1210</td><td>4.5 x 3.0</td><td>54.0, 19.0</td><td></td></tr><tr><td>J1</td><td>Display 1, XH 7-way</td><td>19.9 x 5.8</td><td>64.0, 46.0</td><td></td></tr><tr><td>J2</td><td>Display 2, XH 7-way</td><td>19.9 x 5.8</td><td>64.0, 56.0</td><td></td></tr><tr><td>J4</td><td>Tuning encoder, XH 4-way</td><td>5.8 x 12.4</td><td>86.5, 45.0</td><td></td></tr><tr><td>J5</td><td>Volume encoder, XH 4-way</td><td>5.8 x 12.4</td><td>93.5, 45.0</td><td></td></tr><tr><td>J6</td><td>RF gain encoder, XH 4-way</td><td>5.8 x 12.4</td><td>86.5, 60.0</td><td></td></tr><tr><td>J7</td><td>Band encoder, XH 4-way</td><td>5.8 x 12.4</td><td>93.5, 60.0</td><td></td></tr><tr><td>J10</td><td>Spare expander I/O, XH 10-way</td><td>27.4 x 5.8</td><td>12.0, 28.0</td><td></td></tr></tbody>
+</table></div>
+</section>
+<section class="band alt">
+<h2>Assumptions</h2>
+<ul>
+<li>Dev board: Espressif's v1.0 PCB drawing gives 62.74 x 25.40 mm, header rows 22.86 mm (0.9") apart, pin 22 8.00 mm from the USB end. The WROOM module overhangs the far end by about 7 mm, which puts its antenna mid-board, so there's a no-copper keepout under it.</li>
+<li>Teensy audio board Rev D: about 37 x 35.6 mm (retailer figure), pins on the Teensy 4.0 footprint (two rows of 14, 0.6" apart). I don't know which end the headphone jack is on: turn the board so the jack faces the right edge.</li>
+<li>W5500 module: the common blue module with an RJ45 jack and a 2 x 5 header, about 55 x 28 mm (third-party figure). Measure yours.</li>
+<li>Power and passives are SMD where they're easy to hand-solder: SOIC-16, SOT-223, SMA, 0805 to 1210. The TSR 2-2450 and the screw terminal stay through-hole.</li>
+<li>Displays and encoders sit on the front panel, on JST-XH cables. J10 brings out the spare expander pins.</li>
+</ul>
+</section>
+</main>
+</body>
+</html>

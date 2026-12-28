@@ -24,7 +24,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "hl2host/docs/stripboard.html"
 
 W, H = 60, 44  # holes along a strip, strips
-DEV_SPAN = 10  # holes between the dev board's header rows: MEASURE YOURS (1.0" here)
+DEV_SPAN = 9  # holes between the dev board header rows: 22.86 mm (0.9") per Espressif drawing
 R0 = 7  # dev board pin 1 strip
 RAILS = {0: "3V3", 1: "GND", H - 2: "3V3", H - 1: "GND"}  # full-length bus strips
 
@@ -758,7 +758,7 @@ h1{{font-size:22px}}h2{{font-size:15px}}.stat b{{font-size:18px}}table{{font-siz
 <section class="band">
 <h2>Assumptions</h2>
 <ul class="notes">
-<li>Dev board: ESP32-S3-DevKitC-1, its two header rows {DEV_SPAN / 10:.1f}" apart. Measure yours: clones differ, and everything to its right moves with it.</li>
+<li>Dev board: ESP32-S3-DevKitC-1, its two header rows {DEV_SPAN / 10:.1f}" apart. From Espressif's v1.0 PCB drawing (25.40 x 62.74 mm board, rows 1.27 mm in from each edge). Clones can differ, so check yours.</li>
 <li>Audio board: Teensy audio board Rev D, on its Teensy 4.0 footprint (two rows of 14, 0.6" apart). Only its 3.3V, GND, MCLK, BCLK, LRCLK, TX, RX, SDA and SCL pins are used.</li>
 <li>Expanders: PCA8574 (or PCF8574) DIP-16 chips in sockets, with 4.7 k I2C pull-ups R1 and R2. Breakout modules would take more room and a 5-wire lead each.</li>
 <li>Displays, encoders and the W5500 module plug into 0.1" headers with Dupont leads; header pins are ordered to line up with the dev board where possible, so follow the labels, not the usual module order.</li>

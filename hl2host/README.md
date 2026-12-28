@@ -133,7 +133,11 @@ layout of the whole circuit: module placement, wire links, parts and strip
 cuts, with a mirrored copper-side view for cutting. `tools/stripboard.py`
 routes it and checks every connection against the netlist; `make -C test`
 fails if the layout is stale or wrong. It assumes the most common modules
-and a 1.0" gap between the dev board's header rows: measure yours.
+and the dev board's header rows 0.9" (22.86 mm) apart, per Espressif's PCB drawing.
+
+`docs/pcb_placement.html` is a to-scale fit check for a 100 x 100 mm PCB: module
+outlines, edge connectors, the antenna keepout and mounting holes, drawn by
+`tools/pcb_placement.py`, which fails if parts overlap or miss their edge.
 
 ## Modes: SSB, FT8, FT4
 
