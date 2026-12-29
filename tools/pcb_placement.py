@@ -87,7 +87,7 @@ def placement():
     it.append(Item("J8", "13.8 V in, 2-way 5.08 mm screw terminal", "pwr", 0.0, 11.0, 8.0, 10.2, "pcb", 10,
                    edge="left"))
     it.append(Item("F1", "1 A polyfuse, 1812", "pwr", 11.0, 12.0, 6.0, 4.0, "pcb", 1.5))
-    it.append(Item("D1", "SS14 reverse protection, SMA", "pwr", 19.0, 12.0, 6.5, 3.0, "pcb", 2.3))
+    it.append(Item("D1", "SS34 reverse protection, SMA", "pwr", 19.0, 12.0, 6.5, 3.0, "pcb", 2.3))
     it.append(Item("D2", "SMBJ18A TVS, SMB", "pwr", 19.0, 17.0, 7.0, 4.2, "pcb", 2.4))
     it.append(Item("C1", "47u 35V electrolytic, 6.3 mm", "pwr", 11.0, 19.0, 7.0, 7.0, "pcb", 7.7))
     it.append(Item("L1", "4.7uH shielded, 4 x 4 mm", "pwr", 28.0, 12.0, 4.5, 4.5, "pcb", 3.0))
@@ -96,11 +96,13 @@ def placement():
     it.append(Item("R5", "EN divider, 2 x 0603", "pwr", 33.5, 17.0, 2.2, 3.0, "pcb", 0.6))
     it.append(Item("C7", "10u, 1206", "pwr", 41.0, 23.5, 4.5, 2.5, "pcb", 1.8))
     it.append(Item("C8", "10u for the audio board, 1206", "pwr", 57.0, 14.0, 4.5, 2.5, "pcb", 1.8))
-    it.append(Item("U5", "LMR51430XF buck, SOT-23-6", "pwr", 34.0, 9.0, 3.5, 3.2, "pcb", 1.1))
-    it.append(Item("C10", "100n boot, 0603", "pwr", 38.0, 13.0, 2.2, 1.2, "pcb", 0.9))
-    it.append(Item("L3", "10uH shielded, 6 x 6 mm", "pwr", 40.0, 6.0, 6.5, 6.5, "pcb", 4.5))
+    it.append(Item("U5", "LMR38020F buck, HSOIC-8 with pad", "pwr", 33.0, 7.0, 5.0, 6.2, "pcb", 1.7))
+    it.append(Item("R8", "RT 52.3k, 0603", "pwr", 30.0, 8.5, 2.2, 1.2, "pcb", 0.6))
+    it.append(Item("R9", "1k sync from GPIO3, 0603", "pwr", 30.0, 5.5, 2.2, 1.2, "pcb", 0.6))
+    it.append(Item("C10", "100n boot, 0603", "pwr", 39.0, 13.5, 2.2, 1.2, "pcb", 0.9))
+    it.append(Item("L3", "15uH shielded, 6 x 6 mm", "pwr", 40.0, 6.0, 6.5, 6.5, "pcb", 4.5))
     it.append(Item("R3", "FB divider, 2 x 0603", "pwr", 38.0, 15.0, 2.2, 3.0, "pcb", 0.6))
-    it.append(Item("C2", "2 x 22u 25V, 1206", "pwr", 34.0, 21.0, 4.5, 5.0, "pcb", 1.8))
+    it.append(Item("C2", "3 x 22u 25V, 1206", "pwr", 33.5, 21.0, 6.3, 5.0, "pcb", 1.8))
     it.append(Item("D3", "SS14 into 5V_DEV, SMA", "pwr", 40.0, 19.0, 6.5, 3.0, "pcb", 2.3))
     it.append(Item("U6", "LD1117-3.3, SOT-223", "pwr", 48.0, 9.0, 7.0, 7.5, "pcb", 1.8))
     it.append(Item("C3", "10u, 1206", "pwr", 48.0, 19.0, 4.5, 2.5, "pcb", 1.8))
@@ -299,7 +301,8 @@ td:nth-child(3),td:nth-child(4){{white-space:nowrap;font-variant-numeric:tabular
 <li>Dev board: Espressif's v1.0 PCB drawing gives 62.74 x 25.40 mm, header rows 22.86 mm (0.9") apart, pin 22 8.00 mm from the USB end. The WROOM module overhangs the far end by about 7 mm, which puts its antenna mid-board, so there's a no-copper keepout under it.</li>
 <li>Teensy audio board Rev D: about 37 x 35.6 mm (retailer figure), pins on the Teensy 4.0 footprint (two rows of 14, 0.6" apart). I don't know which end the headphone jack is on: turn the board so the jack faces the right edge.</li>
 <li>W5500 module: the common blue module with an RJ45 jack and a 2 x 5 header, about 55 x 28 mm (third-party figure). Measure yours.</li>
-<li>Power parts follow docs/power.html. They and the passives are SMD where they're easy to hand-solder: SOIC-16, SOT-23-6, SOT-223, SMA, 0603 to 1210. Only the screw terminal and the headers are through-hole.</li>
+<li>Power parts follow docs/power.html. They and the passives are SMD where they're easy to hand-solder: SOIC-16, HSOIC-8, SOT-223, SMA, 0603 to 1210. U5's thermal pad needs a via or two to the ground plane: solder it with hot air, or through a hole drilled under it. Only the screw terminal and the headers are through-hole.</li>
+<li>R9 carries the buck's sync clock from GPIO3 on the dev board to U5's RT/SYNC pin. Run that trace over unbroken ground and away from the audio board.</li>
 <li>Displays and encoders sit on the front panel, on JST-XH cables. J10 brings out the spare expander pins.</li>
 </ul>
 </section>

@@ -22,17 +22,19 @@ PARTS = [
     ("J8", "2-way screw terminal, 5.08 mm", "through-hole", "13.8 V from the station supply."),
     ("F1", "Polyfuse, 1 A hold, 24 V or more", "1812", "Trips near 2 A. The board draws about 0.3 A at 13.8 V, so start-up surges don't trip it."),
     ("D1", "SS34 Schottky, 3 A 40 V", "SMA", "Reverse-polarity protection: a reversed supply sees an open circuit. Drops about 0.4 V."),
-    ("D2", "SMBJ18A TVS, 600 W", "SMB", "Clamps spikes on the 13.8 V line. Stands off 18 V, so a supply running at 15 V never trips it; clamps at about 29 V, below U5's 36 V rating (38 V absolute)."),
+    ("D2", "SMBJ18A TVS, 600 W", "SMB", "Clamps spikes on the 13.8 V line. Stands off 18 V, so a supply running at 15 V never trips it; clamps at about 29 V, far below U5's 80 V rating, and below C1's 35 V."),
     ("C1", "47 uF 35 V aluminium electrolytic", "6.3 mm SMD can", "Bulk input cap. Its resistance damps the L1 filter and soaks up the spike when the supply is plugged in hot."),
     ("L1", "4.7 uH shielded, 1 A or more", "4 x 4 mm", "With C1 and C6, keeps the buck's switching noise off the station supply that the radio shares."),
     ("C6", "2 x 4.7 uF 50 V ceramic, X7R", "1206", "Buck input caps, rated twice the input as TI asks. Right at U5's VIN and GND pins: this loop carries the sharp switching edges, so keep it tiny."),
     ("C9", "100 nF 50 V ceramic, X7R", "0603", "High-frequency input bypass, closest of all to U5's pins."),
-    ("R5, R6", "100 k / 16.9 k, 1%", "0603", "EN divider: U5 starts at 8.5 V and stops below 7.5 V, so a sagging supply shuts it down cleanly. Keeps EN under VIN, as the datasheet requires."),
-    ("U5", "TI LMR51430XFDDCR", "SOT-23-6", "Synchronous buck, 4.5-36 V in, 3 A, fixed 500 kHz. The XF version runs forced PWM down to no load: no pulse skipping, so its spectrum is one line and its harmonics, never load-dependent bursts. No spread spectrum."),
-    ("C10", "100 nF 16 V ceramic", "0603", "Bootstrap cap, CB to SW."),
-    ("L3", "10 uH shielded, 4 A saturation or more", "about 6 x 6 mm", "0.63 A ripple at 13.8 V. Shielded keeps its field off the board. TI's table says 6.8 uH for 3 A loads; 10 uH halves the ripple at our 1 A."),
-    ("R3, R4", "100 k / 13.7 k, 1%", "0603", "Feedback divider from TI's table: 0.6 V x (1 + 100/13.7) = 4.98 V."),
-    ("C2", "2 x 22 uF 25 V ceramic, X7R", "1206", "5 V output caps, per TI's table. 25 V parts keep their capacitance at 5 V."),
+    ("R5, R6", "100 k / 17.4 k, 1%", "0603", "EN divider: U5 starts at 8.4 V and stops below 7.4 V, so a sagging supply shuts it down cleanly. Keeps EN under VIN, as the datasheet requires."),
+    ("U5", "TI LMR38020FDDAR", "HSOIC-8 with thermal pad", "Synchronous buck, 4.2-80 V in, 2 A. The F version runs forced PWM down to no load (no pulse skipping, so its spectrum is one line and its harmonics) and has no spread spectrum. Its RT/SYNC pin locks to a clock from 300 kHz to 2.1 MHz, and falls back to R8's frequency if the clock stops. PG (pin 6) is left open."),
+    ("R8", "52.3 k, 1%", "0603", "RT: 500 kHz when no clock arrives, from TI's table. The pin must never float or be grounded."),
+    ("R9", "1 k", "0603", "Sync clock from GPIO3. The ESP32's pin is an input until the firmware starts the clock, so R8 alone sets the frequency through boot. Leave R9 off to run at 500 kHz always."),
+    ("C10", "100 nF 16 V ceramic", "0603", "Bootstrap cap, BOOT to SW."),
+    ("L3", "15 uH shielded, 2 A saturation or more", "about 6 x 6 mm", "TI's value for 5 V out. Ripple about 0.42 A at 500 kHz and 0.53 A at the lowest clock the firmware uses (400 kHz). Shielded keeps its field off the board."),
+    ("R3, R4", "100 k / 24.9 k, 1%", "0603", "Feedback divider from TI's table: 1.0 V x (1 + 100/24.9) = 5.02 V."),
+    ("C2", "3 x 22 uF 25 V ceramic, X7R", "1206", "5 V output caps, as TI recommends for 5 V out. 25 V parts keep their capacitance at 5 V."),
     ("R7, C11", "2.2 ohm + 470 pF (fit only if needed)", "0603", "Optional snubber, SW to GND, to tame ringing on the switch node if a scope or the receiver shows it."),
     ("D3", "SS14 Schottky, 1 A 40 V", "SMA", "Feeds the dev board's 5V pin. When USB is plugged in, it stops the USB port's 5 V from back-feeding our rail, and the other way round."),
     ("C7", "10 uF 10 V ceramic", "1206", "LDO input cap."),
@@ -98,6 +100,11 @@ class Svg:
         d = "M%g %g" % (x + 10, y) + "".join("a5 5 0 0 1 10 0" for _ in range(4))
         self.add('<path class="w" d="%s"/>' % d)
         self.wire((x + 50, y), (x + 60, y))
+
+    def res_h(self, x, y):
+        self.wire((x, y), (x + 12, y))
+        self.add('<rect class="sym" x="%g" y="%g" width="36" height="12" rx="2"/>' % (x + 12, y - 6))
+        self.wire((x + 48, y), (x + 60, y))
 
     def bead_h(self, x, y):
         self.wire((x, y), (x + 16, y))
@@ -181,16 +188,28 @@ def schematic():
     s.ref(586, T + 40, "R5", "100k", "end")
     s.dot(600, T + 100)
     s.res_v(600, T + 100, G)
-    s.ref(586, T + 170, "R6", "16.9k", "end")
+    s.ref(586, T + 170, "R6", "17.4k", "end")
     s.dot(600, G)
     s.wire((600, T + 100), (620, T + 100), (620, T + 60), (640, T + 60))
     # U5
-    s.ic(640, T - 30, 130, 120, "LMR51430XF", [(648, T + 5, "3 VIN", "start"), (648, T + 65, "5 EN", "start"),
-                                              (762, T + 5, "SW 2", "end"), (762, T + 65, "FB 4", "end"),
-                                              (705, T + 82, "1 GND", "middle"), (740, T - 16, "CB 6", "middle")])
-    s.text(705, T - 92, "U5  500 kHz forced PWM", "ref")
-    s.wire((705, T + 90), (705, G))
-    s.dot(705, G)
+    s.ic(640, T - 30, 130, 120, "LMR38020F", [(648, T + 5, "3 VIN", "start"), (648, T + 65, "2 EN", "start"),
+                                             (762, T + 5, "SW 8", "end"), (762, T + 65, "FB 5", "end"),
+                                             (668, T + 82, "GND 1", "middle"), (762, T + 82, "RT/SYNC 4", "end"),
+                                             (740, T - 16, "BOOT 7", "middle")])
+    s.text(705, T - 92, "U5  forced PWM, clocked by the ESP32", "ref")
+    s.wire((668, T + 90), (668, G))
+    s.dot(668, G)
+    # RT resistor and the sync clock from GPIO3
+    y = T + 130
+    s.wire((745, T + 90), (745, y))
+    s.dot(745, y)
+    s.res_v(745, y, G)
+    s.ref(731, y + 60, "R8", "52.3k", "end")
+    s.dot(745, G)
+    s.res_h(745, y)
+    s.ref(775, y - 30, "R9", "1k")
+    s.add('<circle class="sym" cx="%g" cy="%g" r="4"/>' % (809, y))
+    s.text(818, y + 5, "GPIO3 sync", "out", "start")
     # bootstrap cap from CB (top) to SW
     s.wire((740, T - 30), (740, T - 50), (800, T - 50))
     s.wire((800, T - 50), (800, T - 39))
@@ -202,7 +221,7 @@ def schematic():
     s.dot(800, T)
     s.text(806, T + 16, "SW", "net", "start")
     s.coil_h(830, T)
-    s.ref(860, T - 40, "L3", "10\u00b5H")
+    s.ref(860, T - 40, "L3", "15\u00b5H")
     s.wire((890, T), (1110, T))
     s.text(1000, T - 10, "5V", "net")
     # feedback divider
@@ -212,11 +231,11 @@ def schematic():
     s.dot(940, T + 60)
     s.wire((770, T + 60), (940, T + 60))
     s.res_v(940, T + 60, G)
-    s.ref(954, T + 150, "R4", "13.7k", "start")
+    s.ref(954, T + 170, "R4", "24.9k", "start")
     s.dot(940, G)
     s.dot(1020, T)
     s.cap_v(1020, T, G)
-    s.ref(1038, M + 20, "C2", "2\u00d722\u00b5", "start")
+    s.ref(1038, M + 20, "C2", "3\u00d722\u00b5", "start")
     s.text(1038, M + 52, "25V", "val", "start")
     s.dot(1020, G)
     # D3 up to the dev board
@@ -277,7 +296,7 @@ def page():
     budget += ("<tr class='sum'><td>3.3 V rail, through U6</td><td>3.3 V</td><td>%d</td><td>%d</td></tr>"
                "<tr class='sum'><td>5 V rail, from U5 (includes the 3.3 V rail)</td><td>5 V</td><td>%d</td><td>%d</td></tr>"
                % (t33, p33, t5, p5))
-    stats = [("%d mA" % p5, "5 V peak, of U5's 3000"), ("%d mA" % p33, "3.3 V peak, of U6's 800"),
+    stats = [("%d mA" % p5, "5 V peak, of U5's 2000"), ("%d mA" % p33, "3.3 V peak, of U6's 800"),
              ("%.1f W" % ldo_w, "heat in U6 at peak"), ("%.2f A" % (i_in / 1000), "from 13.8 V at peak")]
     stat_html = "".join('<div class="stat"><b>%s</b><span>%s</span></div>' % (e(v), e(k)) for v, k in stats)
     return f"""<!DOCTYPE html>
@@ -286,7 +305,7 @@ def page():
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HL2 host power supply</title>
-<meta name="claude:search" content="Power supply schematic for the ESP32-S3 Hermes-Lite 2 host: 13.8 V station supply through fuse, reverse protection, TVS and LC filter to an LMR51430 forced-PWM 5 V buck and an LD1117 3.3 V regulator, with the parts list and current budget.">
+<meta name="claude:search" content="Power supply schematic for the ESP32-S3 Hermes-Lite 2 host: 13.8 V station supply through fuse, reverse protection, TVS and LC filter to an LMR38020 forced-PWM 5 V buck clocked by the ESP32 and an LD1117 3.3 V regulator, with the parts list and current budget.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -338,7 +357,7 @@ tr.sum td{{font-weight:800}}
 <section class="band alt wide">
 <div class="scroll"><figure>
 {schematic()}
-<figcaption>Protection first (fuse, reverse diode, TVS), then an LC filter so the buck's noise stays off the shared station supply, then the forced-PWM 5 V buck and the 3.3 V LDO. The audio board gets its 3.3 V through its own ferrite bead.</figcaption>
+<figcaption>Protection first (fuse, reverse diode, TVS), then an LC filter so the buck's noise stays off the shared station supply, then the forced-PWM 5 V buck, clocked from GPIO3 so its harmonics stay off the dial, and the 3.3 V LDO. The audio board gets its 3.3 V through its own ferrite bead.</figcaption>
 </figure></div>
 </section>
 <section class="band">
@@ -362,10 +381,13 @@ tr.sum td{{font-weight:800}}
 <li>The dev board's own 3V3 pins are not connected to our 3.3 V rail. Two regulators driving one rail fight each other.</li>
 <li>With only USB plugged in, the ESP32 runs but our 3.3 V rail is off. Its pins can then feed the unpowered chips through their protection diodes. Flashing alone is fine (the firmware isn't driving the pins yet), but run the firmware with 13.8 V connected.</li>
 <li>Never ground the headphone jack's sleeve: the audio board's output is capless and its sleeve sits at about 1.6 V.</li>
-<li>U5's frequency is 450 to 560 kHz depending on the part, so you can't plan where its harmonics land. Forced PWM keeps each one a narrow, steady line. If one sits on a frequency you care about, a buck with a SYNC pin, clocked from the ESP32, could move them.</li>
+<li>The ESP32 clocks U5 at 40 MHz / N, N from 40 to 100 (1 MHz down to 400 kHz). The LEDC makes it from the crystal-locked 80 MHz with a whole-number divider, so there is no jitter: each harmonic is one exact line, at a frequency the firmware knows.</li>
+<li>As you tune, the firmware keeps the nearest harmonic at least 30 kHz from the dial, outside the HL2's 48 kHz receive window. When it has to move the clock it picks one that puts the nearest harmonic 100 kHz clear, as close to 500 kHz as it can, so small tuning steps don't move it again. Across 20 m it changes once. Turn it on with HL2_BUCK_SYNC in menuconfig (buck_sync.c, buck_plan.c).</li>
+<li>One spot can't be cleared: every 40 MHz / N has a harmonic at 40 MHz, where the ESP32's crystal already sits. That's outside the HL2's bands.</li>
+<li>Without the clock (option off, ESP32 in reset or being flashed) R8 sets about 500 kHz: 430 to 650 kHz across parts and temperature, per the datasheet. The firmware only ever runs the pin as the clock or as an input; held steadily low through R9 it would act as a 1 k RT and push U5 far above its range.</li>
 <li>Keep U5, L3 and the caps in one corner, on a solid ground plane, away from the antenna and the audio board. Most of a buck's noise comes from layout, not the chip.</li>
 <li>D1 costs 0.4 V and about 0.1 W. A P-channel MOSFET in its place drops almost nothing, at the cost of one more part (a gate resistor and zener).</li>
-<li>U5 isn't a heat problem: at the 685 mA peak it loses about 0.3 W, spread through its pins into the ground and VIN copper. U6 burns {ldo_w:.1f} W at peak; give its tab a few square centimetres of copper.</li>
+<li>U5 isn't a heat problem: at the 685 mA peak it loses about 0.3 W. Solder its thermal pad to ground with a few vias. U6 burns {ldo_w:.1f} W at peak; give its tab a few square centimetres of copper.</li>
 </ul>
 </section>
 </main>

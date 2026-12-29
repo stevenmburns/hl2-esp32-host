@@ -213,12 +213,16 @@ menu "HL2 host hardware"
                 One PCA8574 (or PCF8574) for inputs: the four encoder push
                 switches on P0-P3 (tuning, volume, RF gain, band). One for
                 outputs: P0 display reset, P1 W5500 reset, P2 amplifier
-                enable (only without the codec board). Uses the I2C bus pins. Their INT pins are wired together. If a chip does
+                enable (only without the codec board). Uses the I2C bus pins. If a chip does
                 not answer at start-up the radio runs without it.
         config HL2_IOX_PIN_INT
             int "INT GPIO (both chips), -1 to poll"
             depends on HL2_IOX
-            default 3
+            default -1
+            help
+                -1: read the input expander every 5 ms instead (one short
+                I2C read). The board leaves INT unconnected and gives GPIO3
+                to the buck's sync clock; an INT line saves those reads.
         config HL2_IOX_IN_ADDR
             hex "Input expander address"
             depends on HL2_IOX
@@ -230,6 +234,24 @@ menu "HL2 host hardware"
             hex "Output expander address"
             depends on HL2_IOX
             default 0x21
+    endmenu
+
+    menu "5 V buck sync clock"
+        config HL2_BUCK_SYNC
+            bool "Clock the buck from the ESP32"
+            default n
+            help
+                The PCB's LMR38020 buck takes its switching clock on its
+                RT/SYNC pin. With this on, the ESP32 drives that pin at
+                40 MHz / N (about 400 kHz to 1 MHz, crystal-exact) and moves
+                the clock as you tune, so no harmonic of it lands within
+                about 30 kHz of the dial. Off, or with the ESP32 in reset,
+                the buck runs at 500 kHz from its RT resistor. The stripboard
+                is powered from USB and has no buck: leave this off there.
+        config HL2_BUCK_SYNC_PIN
+            int "Sync clock GPIO"
+            depends on HL2_BUCK_SYNC
+            default 3
     endmenu
 
     menu "Receiver"

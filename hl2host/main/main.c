@@ -6,6 +6,7 @@
 
 #include "agc.h"
 #include "audio_out.h"
+#include "buck_sync.h"
 #include "encoder.h"
 #include "ftx_board_bench.h"
 #include "ftx_task.h"
@@ -85,6 +86,14 @@ static uint32_t get_freq_hz(void)
     return hz;
 }
 
+// A new dial frequency, from the encoder task: show it, and keep the buck's
+// harmonics off it.
+static void freq_changed(uint32_t hz)
+{
+    ui_set_freq(hz);
+    buck_sync_follow(hz);
+}
+
 // SSB: tune by the step. FT8/FT4: hop between the bands' dial frequencies.
 static void on_turn(int32_t detents)
 {
@@ -101,7 +110,7 @@ static void on_turn(int32_t detents)
     uint32_t hz = s_tune.freq_hz;
     taskEXIT_CRITICAL(&s_tune_mux);
     if (changed) {
-        ui_set_freq(hz);
+        freq_changed(hz);
     }
 }
 
@@ -132,7 +141,7 @@ static void on_long(void)
     taskEXIT_CRITICAL(&s_tune_mux);
     ftx_set_mode(m);
     ui_set_mode(m);
-    ui_set_freq(hz);
+    freq_changed(hz);
     ESP_LOGI(TAG, "mode %s at %lu Hz", radio_mode_name(m), (unsigned long)hz);
 }
 
@@ -188,7 +197,7 @@ static void on_band_turn(int32_t detents)
     s_tune.freq_hz = to;
     taskEXIT_CRITICAL(&s_tune_mux);
     if (to != from) {
-        ui_set_freq(to);
+        freq_changed(to);
         ui_flash(radio_band_name(radio_band_of(to)));
     }
 }
@@ -208,6 +217,9 @@ static void report_pin(const pin_use_t *a, const pin_use_t *b)
 #endif
 #ifndef CONFIG_HL2_AUDIO_SGTL5000
 #define CONFIG_HL2_I2S_PIN_MCLK (-1)
+#endif
+#ifndef CONFIG_HL2_BUCK_SYNC
+#define CONFIG_HL2_BUCK_SYNC_PIN (-1)
 #endif
 #define ENC_PINS(SYM, label)                                                                              \
     {CONFIG_HL2_##SYM##_ENC_PIN_A, label " encoder A"}, {CONFIG_HL2_##SYM##_ENC_PIN_B, label " encoder B"}, \
@@ -240,6 +252,7 @@ static void check_pins(void)
         {CONFIG_HL2_I2C_PIN_SDA, "I2C SDA"},
         {CONFIG_HL2_I2C_PIN_SCL, "I2C SCL"},
         {CONFIG_HL2_IOX_PIN_INT, "expander INT"},
+        {CONFIG_HL2_BUCK_SYNC_PIN, "buck sync clock"},
     };
     int n = pins_check(uses, (int)(sizeof(uses) / sizeof(uses[0])), report_pin);
     if (n) {
@@ -422,6 +435,9 @@ void app_main(void)
         s_tune.freq_hz = radio_dial_hop(s_mode, s_tune.freq_hz, 0);
     }
     ui_set_freq(s_tune.freq_hz);
+    if (buck_sync_start(s_tune.freq_hz) != ESP_OK) {
+        ESP_LOGE(TAG, "buck sync clock did not start; the buck runs at 500 kHz");
+    }
     ui_set_step(tuning_step_hz(&s_tune));
     ui_set_mode(s_mode);
     ssb_rx_init(&s_ssb, mode_for(s_tune.freq_hz), 300.0f, 2700.0f);

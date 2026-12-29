@@ -57,6 +57,7 @@ GROUPS = {  # name: (colour token, label)
     "audio": ("amber", "Audio"),
     "enc": ("green", "Encoders"),
     "i2c": ("ink", "I2C bus"),
+    "power": ("purple", "Power"),
 }
 
 
@@ -116,6 +117,8 @@ def plan():
         add(g("I2C_PIN_SCL"), "i2c", "I2C SCL")
     if k.get("HL2_IOX") == "y":
         add(g("IOX_PIN_INT"), "i2c", "Expander INT (both)")
+    # PCB only, and off in menuconfig by default: the stripboard has no buck.
+    add(g("BUCK_SYNC_PIN"), "power", "Buck sync clock (PCB)", k.get("HL2_BUCK_SYNC") != "y")
     return k, x, encs, pins
 
 
@@ -194,7 +197,8 @@ def expander_pins(k, x, addr, out):
     m = {"VDD": (rail, "3.3 V"), "VSS": (rail, "ground"),
          "SDA": ("tag ink", f"GPIO{k['HL2_I2C_PIN_SDA']} (SDA)"),
          "SCL": ("tag ink", f"GPIO{k['HL2_I2C_PIN_SCL']} (SCL)"),
-         "INT": ("tag ink", f"GPIO{k['HL2_IOX_PIN_INT']} (both INT)")}
+         "INT": (("tag ink", f"GPIO{k['HL2_IOX_PIN_INT']} (both INT)") if k['HL2_IOX_PIN_INT'] >= 0
+                 else ("tag free", "not connected (polled)"))}
     for i in range(3):
         m[f"A{i}"] = (rail, "3.3 V" if addr >> i & 1 else "ground")
     for i in range(8):
@@ -305,12 +309,13 @@ def module_cards(k, x, encs):
     cards += [
         ("i2c", f"Input expander: PCA8574 at 0x{in_addr:02X}", [
             ("VCC / GND", "3.3 V / ground"), ("SDA / SCL", f"GPIO{k['HL2_I2C_PIN_SDA']} / GPIO{k['HL2_I2C_PIN_SCL']}"),
-            ("INT", f"GPIO{k['HL2_IOX_PIN_INT']} (joined with the other INT)"),
+            ("INT", f"GPIO{k['HL2_IOX_PIN_INT']} (joined with the other INT)" if k['HL2_IOX_PIN_INT'] >= 0
+             else "not connected: the firmware reads the switches every 5 ms"),
             ("A2 A1 A0", a_bits(in_addr) + " (0 = ground, 1 = 3.3 V)"),
             (f"P{x['IN_SW_TUNE']}-P{x['IN_SW_BAND']}", "tuning, volume, RF gain, band switches"),
             ("P4-P7", "spare inputs")]),
         ("i2c", f"Output expander: PCA8574 at 0x{out_addr:02X}", [
-            ("VCC / GND", "3.3 V / ground"), ("SDA / SCL, INT", "same as the input expander"),
+            ("VCC / GND", "3.3 V / ground"), ("SDA / SCL", "same as the input expander"),
             ("A2 A1 A0", a_bits(out_addr)),
             (f"P{x['OUT_LCD_RST']}", "display RST (both)"), (f"P{x['OUT_ETH_RST']}", "W5500 RST"),
             *([(f"P{x['OUT_AMP_EN']}", "amplifier SD")] if k.get("HL2_AUDIO_SGTL5000") != "y" else []),
@@ -330,7 +335,7 @@ POWER = [
     ("Reverse protect", "SS34 Schottky"),
     ("TVS", "SMBJ18A"),
     ("LC filter", "47 uF, 4.7 uH, 10 uF: keeps buck noise off the station supply"),
-    ("Buck to 5 V", "LMR51430XF, forced PWM at 500 kHz (no pulse skipping)"),
+    ("Buck to 5 V", "LMR38020F, forced PWM; the ESP32 clocks it on GPIO3 to keep its harmonics off the dial (500 kHz on its own)"),
     ("5 V rail", "SS14 Schottky to the dev board's 5V pin"),
     ("LDO 3.3 V", "LD1117S33: displays, W5500, expanders; audio board through a ferrite bead"),
 ]
@@ -354,7 +359,7 @@ def page(k, x, encs, pins):
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
 :root{{color-scheme:light dark;--bg:light-dark(#fff,#0e1116);--ink:light-dark(#111,#e8eaee);--mute:light-dark(#5b6270,#9aa3b2);--line:light-dark(#d9dce2,#2a303a);
---red:#e6261f;--blue:#0a5cff;--amber:#ffb400;--green:#00a05a;--pcb:light-dark(#1d6b45,#174d34)}}
+--red:#e6261f;--blue:#0a5cff;--amber:#ffb400;--green:#00a05a;--purple:#7a4fd0;--pcb:light-dark(#1d6b45,#174d34)}}
 :root[data-theme=light]{{color-scheme:light}}:root[data-theme=dark]{{color-scheme:dark}}
 *{{box-sizing:border-box;min-width:0}}
 body{{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}}
@@ -368,7 +373,7 @@ p{{max-width:70ch;margin:0 0 12px}}
 .keys{{display:flex;flex-wrap:wrap;gap:8px 16px;margin:16px 0 8px}}
 .key{{display:inline-flex;align-items:center;gap:8px;font-weight:600}}
 .key::before{{content:"";width:26px;height:8px;border-radius:4px;background:var(--c)}}
-.red{{--c:var(--red)}}.blue{{--c:var(--blue)}}.amber{{--c:var(--amber)}}.green{{--c:var(--green)}}.ink{{--c:var(--ink)}}
+.red{{--c:var(--red)}}.blue{{--c:var(--blue)}}.amber{{--c:var(--amber)}}.green{{--c:var(--green)}}.purple{{--c:var(--purple)}}.ink{{--c:var(--ink)}}
 .scroll{{overflow-x:auto}}
 figure{{margin:8px 0 0}}
 figure svg{{display:block;width:100%;min-width:660px;max-width:980px;height:auto;margin:0 auto}}
@@ -434,8 +439,8 @@ h1{{font-size:24px}}figure svg{{min-width:0;max-width:100%;max-height:8.2in;widt
 <div class="chips">{expander_figures(k, x)}</div>
 <ul class="notes">
 <li>Set the address jumpers before fitting: many boards ship with all three high (0x27). A PCF8574A answers at 0x38 to 0x3F instead; change the addresses in menuconfig to match.</li>
-<li>Power both boards from 3.3 V: their SDA, SCL and INT pull-ups go to whatever VCC is.</li>
-<li>The INT pin must reach a header. LCD backpack boards (PCF8574 soldered to a 1602 display adapter) usually leave it unconnected.</li>
+<li>Power both boards from 3.3 V: their SDA and SCL pull-ups go to whatever VCC is.</li>
+<li>INT is left unconnected: GPIO3 went to the buck's sync clock, and the firmware reads the input expander every 5 ms instead. So LCD backpack boards (PCF8574 on a 1602 display adapter), which usually don't bring INT out, work too.</li>
 <li>An output set high only sources about 0.1 mA, but low sinks 25 mA. Wire any LED from 3.3 V through a resistor to the pin, so low turns it on.</li>
 </ul>
 </section>
@@ -448,6 +453,7 @@ h1{{font-size:24px}}figure svg{{min-width:0;max-width:100%;max-height:8.2in;widt
 <li>The Schottky diode into the dev board's 5V pin stops the 5 V rail from back-feeding the PC when USB is plugged in.</li>
 <li>Encoders need no resistors: the firmware turns on the ESP32's internal pull-ups. Use bare EC11s, not modules with their own pull-ups.</li>
 <li>I2C needs one set of 4.7 k pull-ups to 3.3 V; most expander modules already carry them.</li>
+<li>GPIO3 carries the buck's sync clock on the PCB, through 1 k to the LMR38020's RT/SYNC pin. It is off unless HL2_BUCK_SYNC is turned on in menuconfig; on the stripboard (no buck) leave it off and the pin unconnected.</li>
 <li>GPIO 0, 19, 20 and 45 are left free on purpose: they affect boot or the native USB port. GPIO 46 is a boot strap too, but it is safe as the codec's MCLK output: nothing pulls it at reset.</li>
 </ul>
 </section>

@@ -1,12 +1,13 @@
 CFLAGS ?= -std=c11 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined
 PYTHON ?= python3
 
-test: test_hl2_proto test_tuning test_ssb test_resamp test_ftx golden_ep6.bin
+test: test_hl2_proto test_tuning test_ssb test_resamp test_ftx test_buck_plan golden_ep6.bin
 	./test_hl2_proto golden_ep6.bin
 	./test_tuning
 	./test_ssb
 	./test_resamp
 	./test_ftx
+	./test_buck_plan
 	$(PYTHON) -I ../../tools/wiring_page.py --check
 	$(PYTHON) -I ../../tools/stripboard.py --check
 	$(PYTHON) -I ../../tools/pcb_placement.py --check
@@ -21,6 +22,9 @@ test_hl2_proto: test_hl2_proto.c ../main/hl2_proto.c ../main/hl2_proto.h
 
 test_tuning: test_tuning.c ../main/tuning.c ../main/tuning.h ../main/pins.c ../main/pins.h
 	$(CC) $(CFLAGS) -o $@ test_tuning.c ../main/tuning.c ../main/pins.c
+
+test_buck_plan: test_buck_plan.c ../main/buck_plan.c ../main/buck_plan.h
+	$(CC) $(CFLAGS) -o $@ test_buck_plan.c ../main/buck_plan.c
 
 SSB_SRC = ../main/ssb_rx.c ../main/fir_design.c ../main/agc.c
 test_ssb: test_ssb.c $(SSB_SRC) ../main/ssb_rx.h ../main/fir_design.h ../main/agc.h ../main/dsp_dot.h

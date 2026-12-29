@@ -112,7 +112,9 @@ through two PCA8574 (or PCF8574) I2C expanders, both on 3.3 V:
 - output expander at 0x21 (A2-A0 = 001): P0 display reset, P1 W5500 reset,
   P2 amplifier enable (only with a MAX98357A instead of the codec board);
   P3-P7 spare
-- SDA GPIO 6, SCL GPIO 38, both INT pins joined to GPIO 3
+- SDA GPIO 6, SCL GPIO 38; INT not connected: the firmware reads the
+  input expander every 5 ms (set an INT GPIO in menuconfig to read it only
+  on change)
 
 Without the expanders the radio still runs: the encoders turn but have
 no switches, and the display uses its software reset. A switch can also
@@ -141,10 +143,14 @@ outlines, edge connectors, the antenna keepout and mounting holes, drawn by
 
 **[docs/power.html](docs/power.html)** is the power supply schematic: 13.8 V
 through a polyfuse, SS34 reverse diode, SMBJ18A TVS and LC filter to an
-LMR51430XF buck (5 V) and an LD1117S33 (3.3 V), with the parts list and a
-current budget. The buck is the forced-PWM version: it stays at a fixed
-500 kHz down to no load instead of skipping pulses, so its harmonics are
-steady narrow lines. `tools/power_page.py` writes it. The stripboard skips the 13.8 V
+LMR38020F buck (5 V) and an LD1117S33 (3.3 V), with the parts list and a
+current budget. The buck is the forced-PWM version: it never skips pulses,
+so its harmonics are steady narrow lines. The ESP32 clocks it from GPIO3
+(menuconfig: HL2_BUCK_SYNC, off by default) at 40 MHz / N, crystal-exact,
+and moves the clock as you tune so no harmonic lands within 30 kHz of the
+dial (`main/buck_plan.c`, tested in `test/test_buck_plan.c`). Without the
+clock the buck runs at 500 kHz from its RT resistor.
+`tools/power_page.py` writes the page. The stripboard skips the 13.8 V
 stage: it runs from the dev board's USB port, and its 5V pin feeds the
 LD1117 for the 3.3 V rail.
 
