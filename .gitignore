@@ -22,3 +22,7 @@ hl2host/test/libft8_host.a
 hl2host/test/.ft8obj/
 hl2host/test/ftx_mkiq
 hl2host/test/ref_ldpc.o
+hl2host/kicad/*-backups/
+hl2host/kicad/*.kicad_prl
+hl2host/kicad/fp-info-cache
+hl2host/kicad/_autosave-*

@@ -1,0 +1,623 @@
+#!/usr/bin/python3
+"""Trial KiCad 9 project for the HL2 host PCB, generated from the same data
+as the other pages: GPIOs from hl2host/main/Kconfig.projbuild (through
+wiring_page.py), part positions from pcb_placement.py, the power chain from
+power_page.py. Writes hl2host/kicad/:
+
+    hl2host.kicad_pro, hl2host.kicad_sch   one-sheet schematic, net labels on every pin
+    hl2host.kicad_pcb                      parts placed per pcb_placement.py, unrouted,
+                                           ground pours, antenna keepout
+    hl2host.kicad_sym, sym-lib-table       the one symbol KiCad lacks (LMR38020F)
+
+    /usr/bin/python3 -I tools/kicad_gen.py
+
+Needs KiCad 9's own Python module (pcbnew), so run it with the system
+Python, not a venv. Then check it with kicad-cli (see hl2host/kicad/README.md).
+This is a trial: pin orders of the plug-in modules (audio board, W5500,
+displays) must be checked against the real parts before anything is ordered.
+"""
+
+import json
+import pathlib
+import re
+import sys
+import uuid
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+import pcb_placement  # noqa: E402
+import wiring_page  # noqa: E402
+
+OUT = ROOT / "hl2host" / "kicad"
+KLIB = pathlib.Path("/usr/share/kicad")
+NAME = "hl2host"
+NS = uuid.UUID("6b1c7c1e-3f0d-4c55-9a43-0d6f1f2a9e10")  # stable uuids: re-running gives the same files
+
+
+def uid(*parts):
+    return str(uuid.uuid5(NS, "/".join(map(str, parts))))
+
+
+# ---------------------------------------------------------------- s-expressions
+
+class Q(str):
+    """A quoted string atom (kept with its escapes, as in the file)."""
+
+
+def parse(text):
+    toks = re.findall(r'\(|\)|"(?:[^"\\]|\\.)*"|[^\s()"]+', text)
+    stack = [[]]
+    for t in toks:
+        if t == "(":
+            stack.append([])
+        elif t == ")":
+            done = stack.pop()
+            stack[-1].append(done)
+        elif t[0] == '"':
+            stack[-1].append(Q(t[1:-1]))
+        else:
+            stack[-1].append(t)
+    return stack[0][0]
+
+
+def q(s):
+    return Q(str(s).replace("\\", "\\\\").replace('"', '\\"'))
+
+
+def dump(x, ind=0):
+    if not isinstance(x, list):
+        return '"%s"' % x if isinstance(x, Q) else str(x)
+    if all(not isinstance(c, list) for c in x):
+        return "(" + " ".join(dump(c) for c in x) + ")"
+    pad = "\t" * (ind + 1)
+    head = []
+    rest = list(x)
+    while rest and not isinstance(rest[0], list):
+        head.append(dump(rest.pop(0)))
+    return "(" + " ".join(head) + "".join("\n" + pad + dump(c, ind + 1) for c in rest) + "\n" + "\t" * ind + ")"
+
+
+def find(x, key):
+    return [c for c in x if isinstance(c, list) and c and c[0] == key]
+
+
+def num(v):
+    return ("%.4f" % v).rstrip("0").rstrip(".") if v != int(v) else str(int(v))
+
+
+def font(hide=False):
+    e = ["effects", ["font", ["size", "1.27", "1.27"]]]
+    if hide:
+        e.append(["hide", "yes"])
+    return e
+
+
+# ---------------------------------------------------------------- symbol libraries
+
+_libs = {}
+
+
+def lib_file(lib):
+    if lib not in _libs:
+        p = OUT / (NAME + ".kicad_sym") if lib == NAME else KLIB / "symbols" / (lib + ".kicad_sym")
+        _libs[lib] = {c[1]: c for c in find(parse(p.read_text()), "symbol")}
+    return _libs[lib]
+
+
+def flat_symbol(lib, name):
+    """A library symbol with any 'extends' resolved, as a schematic caches it."""
+    sym = lib_file(lib)[name]
+    ext = find(sym, "extends")
+    if not ext:
+        return parse(dump(sym))
+    parent = flat_symbol(lib, ext[0][1])
+    pname = parent[1]
+    out = [c for c in parent if not (isinstance(c, list) and c[0] == "property")]
+    out[1] = Q(name)
+    props = {p[1]: p for p in find(parent, "property")}
+    props.update({p[1]: p for p in find(sym, "property")})
+    for i, c in enumerate(out):
+        if isinstance(c, list) and c[0] == "symbol":
+            out[i] = [c[0], Q(c[1].replace(pname, name, 1))] + c[2:]
+    first_sub = next(i for i, c in enumerate(out) if isinstance(c, list) and c[0] == "symbol")
+    return parse(dump(out[:first_sub] + list(props.values()) + out[first_sub:]))
+
+
+def pins_of(sym):
+    """[(number, name, type, x, y, angle)] in library coordinates (y up)."""
+    out = []
+    for sub in find(sym, "symbol"):
+        for p in find(sub, "pin"):
+            at = find(p, "at")[0]
+            out.append((find(p, "number")[0][1], find(p, "name")[0][1], p[1],
+                        float(at[1]), float(at[2]), int(float(at[3]) if len(at) > 3 else 0)))
+    return out
+
+
+def write_custom_lib():
+    """LMR38020F: TI's pin numbers (SNVSC40E), body 15.24 x 12.7 mm."""
+    def pin(typ, x, y, ang, name, n):
+        return ["pin", typ, "line", ["at", num(x), num(y), str(ang)], ["length", "2.54"],
+                ["name", q(name), font()], ["number", q(n), font()]]
+    def prop(k, v, y, hide=False):
+        return ["property", q(k), q(v), ["at", "0", num(y), "0"], font(hide)]
+    body = ["symbol", q("LMR38020F_0_1"),
+            ["rectangle", ["start", "-7.62", "7.62"], ["end", "7.62", "-7.62"],
+             ["stroke", ["width", "0.254"], ["type", "default"]], ["fill", ["type", "background"]]]]
+    pins = ["symbol", q("LMR38020F_1_1"),
+            pin("power_in", -10.16, 5.08, 0, "VIN", "3"),
+            pin("input", -10.16, 0, 0, "EN", "2"),
+            pin("input", -10.16, -5.08, 0, "RT/SYNC", "4"),
+            pin("output", 10.16, 5.08, 180, "SW", "8"),
+            pin("passive", 10.16, 2.54, 180, "BOOT", "7"),
+            pin("input", 10.16, -2.54, 180, "FB", "5"),
+            pin("open_collector", 10.16, -5.08, 180, "PG", "6"),
+            pin("power_in", -1.27, -10.16, 90, "GND", "1"),
+            pin("passive", 1.27, -10.16, 90, "EP", "9")]
+    sym = ["symbol", q("LMR38020F"), ["exclude_from_sim", "no"], ["in_bom", "yes"], ["on_board", "yes"],
+           prop("Reference", "U", 8.89), prop("Value", "LMR38020F", -12.7),
+           prop("Footprint", "Package_SO:TI_SO-PowerPAD-8_ThermalVias", -15.24, True),
+           prop("Datasheet", "https://www.ti.com/lit/ds/symlink/lmr38020.pdf", -17.78, True),
+           prop("Description", "80 V 2 A synchronous buck, forced PWM, RT/SYNC pin", -20.32, True),
+           body, pins]
+    lib = ["kicad_symbol_lib", ["version", "20241209"], ["generator", q("kicad_gen.py")],
+           ["generator_version", q("9.0")], sym]
+    (OUT / (NAME + ".kicad_sym")).write_text(dump(lib) + "\n")
+    # The project's own library tables, with the KiCad libraries this design
+    # uses, so it opens and checks the same before the global tables are set up.
+    syms = sorted({p.lib_id.split(":")[0] for p in netlist()} | {"power"} - {NAME})
+    fps = sorted({p.fp.split(":")[0] for p in netlist()})
+    rows = ['\t(lib (name "%s")(type "KiCad")(uri "${KIPRJMOD}/%s.kicad_sym")(options "")(descr "HL2 host parts KiCad lacks"))'
+            % (NAME, NAME)]
+    rows += ['\t(lib (name "%s")(type "KiCad")(uri "${KICAD9_SYMBOL_DIR}/%s.kicad_sym")(options "")(descr ""))' % (n, n)
+             for n in syms]
+    (OUT / "sym-lib-table").write_text("(sym_lib_table\n\t(version 7)\n" + "\n".join(rows) + "\n)\n")
+    rows = ['\t(lib (name "%s")(type "KiCad")(uri "${KICAD9_FOOTPRINT_DIR}/%s.pretty")(options "")(descr ""))' % (n, n)
+            for n in fps]
+    (OUT / "fp-lib-table").write_text("(fp_lib_table\n\t(version 7)\n" + "\n".join(rows) + "\n)\n")
+
+
+# ---------------------------------------------------------------- the netlist
+
+class Part:
+    def __init__(self, ref, lib_id, value, fp, nets, group, place=None, desc=""):
+        self.ref, self.lib_id, self.value, self.fp = ref, lib_id, value, fp
+        self.nets = nets  # pin number -> net name; pins not listed get a no-connect
+        self.group = group
+        self.place = place  # (placement box ref, dx, dy, angle) or a callable
+        self.desc = desc
+
+
+R0603, R0805 = "Resistor_SMD:R_0603_1608Metric", "Resistor_SMD:R_0805_2012Metric"
+C0603, C1206 = "Capacitor_SMD:C_0603_1608Metric", "Capacitor_SMD:C_1206_3216Metric"
+
+
+def gpio_nets():
+    """Net name for every GPIO the design uses, cross-checked with the wiring page."""
+    k, x, _, pins = wiring_page.plan()
+    g = lambda s: k["HL2_" + s]  # noqa: E731
+    P = wiring_page.PLANNED
+    nets = {
+        "LCD_SCLK": g("LCD_PIN_SCLK"), "LCD_MOSI": g("LCD_PIN_MOSI"), "LCD1_CS": g("LCD_PIN_CS"),
+        "LCD_DC": g("LCD_PIN_DC"), "LCD2_CS": P["LCD2_CS"],
+        "I2S_MCLK": g("I2S_PIN_MCLK"), "I2S_BCLK": g("I2S_PIN_BCLK"), "I2S_LRCLK": g("I2S_PIN_WS"),
+        "I2S_TX": g("I2S_PIN_DOUT"), "I2S_RX": P["CODEC_RX"],
+        "ETH_SCLK": P["W5500_SCLK"], "ETH_MOSI": P["W5500_MOSI"], "ETH_MISO": P["W5500_MISO"],
+        "ETH_CS": P["W5500_CS"], "ETH_INT": P["W5500_INT"],
+        "I2C_SDA": g("I2C_PIN_SDA"), "I2C_SCL": g("I2C_PIN_SCL"), "IOX_INT": g("IOX_PIN_INT"),
+        "BUCK_SYNC": g("BUCK_SYNC_PIN"),
+    }
+    for sym, short in (("ENC", "TUNE"), ("VOL_ENC", "VOL"), ("GAIN_ENC", "GAIN"), ("BAND_ENC", "BAND")):
+        nets["ENC_%s_A" % short] = g(sym + "_PIN_A")
+        nets["ENC_%s_B" % short] = g(sym + "_PIN_B")
+        assert g(sym + "_PIN_SW") < 0, "a switch moved to a GPIO: add it here"
+    assert g("LCD_PIN_RST") < 0, "display reset moved to a GPIO: add it here"
+    used = {p[0] for p in pins}
+    mine = set(nets.values())
+    if used != mine:
+        sys.exit("GPIO plan differs from wiring_page.py: %s" % sorted(used ^ mine))
+    return {v: n for n, v in nets.items()}, k, x
+
+
+def netlist():
+    by_gpio, k, x = gpio_nets()
+    parts = []
+    add = lambda *a, **kw: parts.append(Part(*a, **kw))  # noqa: E731
+
+    # --- dev board headers (the DevKitC-1 plugs into these) ---
+    def header(col):
+        m = {}
+        for i, name in enumerate(col):
+            n = str(i + 1)
+            if name == "GND":
+                m[n] = "GND"
+            elif name == "5V":
+                m[n] = "5V_DEV"
+            elif isinstance(name, int) and name in by_gpio:
+                m[n] = by_gpio[name]
+        return m  # its own 3V3 and RST stay unconnected: the dev board has its own regulator
+    add("J11", "Connector_Generic:Conn_01x22", "DevKitC-1 left header", "Connector_PinSocket_2.54mm:PinSocket_1x22_P2.54mm_Vertical",
+        header(wiring_page.LEFT), "mcu", place=("U1s1", "row", 22, 0))
+    add("J12", "Connector_Generic:Conn_01x22", "DevKitC-1 right header", "Connector_PinSocket_2.54mm:PinSocket_1x22_P2.54mm_Vertical",
+        header(wiring_page.RIGHT), "mcu", place=("U1s2", "row", 22, 0))
+
+    # --- Teensy audio board Rev D: Teensy 4 pin rows, USB end at the top ---
+    left = ["GND"] + list(range(0, 13))
+    right = ["VIN", "GND", "3V3"] + list(range(23, 12, -1))
+    audio = {7: "I2S_TX", 8: "I2S_RX", 18: "I2C_SDA", 19: "I2C_SCL", 20: "I2S_LRCLK", 21: "I2S_BCLK",
+             23: "I2S_MCLK", "GND": "GND", "3V3": "3V3_AUDIO"}
+    for ref, col, box in (("J13", left, "U2s1"), ("J14", right, "U2s2")):
+        add(ref, "Connector_Generic:Conn_01x14", "Audio board " + ("GND,0-12" if col is left else "VIN,GND,3V3,23-13"),
+            "Connector_PinSocket_2.54mm:PinSocket_1x14_P2.54mm_Vertical",
+            {str(i + 1): audio[c] for i, c in enumerate(col) if c in audio}, "audio", place=(box, "col", 14, 0))
+
+    # --- W5500 module, 2x5 header (pin order of the common blue module: check yours) ---
+    add("J15", "Connector_Generic:Conn_02x05_Odd_Even", "W5500 module", "Connector_PinSocket_2.54mm:PinSocket_2x05_P2.54mm_Vertical",
+        {"1": "+3V3", "2": "GND", "3": "ETH_MISO", "4": "ETH_MOSI", "5": "ETH_SCLK", "6": "ETH_CS",
+         "7": "ETH_RST", "8": "ETH_INT"}, "eth", place=("U7s", "box", 0, 0))
+
+    # --- expanders ---
+    def iox(addr, p):
+        m = {"8": "GND", "16": "+3V3", "15": "I2C_SDA", "14": "I2C_SCL", "13": "IOX_INT"}
+        for i in range(3):
+            m[str(i + 1)] = "+3V3" if addr >> i & 1 else "GND"
+        for bit, net in p.items():
+            m[str(bit + 4 if bit < 4 else bit + 5)] = net  # P0-P3 on 4-7, P4-P7 on 9-12
+        return m
+    spare_in = {b: "IN_P%d" % b for b in range(4, 8)}
+    sw = {x["IN_SW_TUNE"]: "SW_TUNE", x["IN_SW_VOL"]: "SW_VOL", x["IN_SW_GAIN"]: "SW_GAIN", x["IN_SW_BAND"]: "SW_BAND"}
+    spare_out = {b: "OUT_P%d" % b for b in range(3, 8)}  # P2 (amplifier enable) unused with the codec
+    outs = {x["OUT_LCD_RST"]: "LCD_RST", x["OUT_ETH_RST"]: "ETH_RST", **spare_out}
+    add("U4", "Interface_Expansion:PCF8574T", "PCA8574D (in, 0x%02X)" % k["HL2_IOX_IN_ADDR"],
+        "Package_SO:SOIC-16W_7.5x10.3mm_P1.27mm", iox(k["HL2_IOX_IN_ADDR"], {**sw, **spare_in}), "iox", place=("U4", 0, 0, 90))
+    add("U3", "Interface_Expansion:PCF8574T", "PCA8574D (out, 0x%02X)" % k["HL2_IOX_OUT_ADDR"],
+        "Package_SO:SOIC-16W_7.5x10.3mm_P1.27mm", iox(k["HL2_IOX_OUT_ADDR"], outs), "iox", place=("U3", 0, 0, 90))
+    add("R1", "Device:R", "4k7", R0805, {"1": "+3V3", "2": "I2C_SDA"}, "iox", place=("R1", 0, 0, 0))
+    add("R2", "Device:R", "4k7", R0805, {"1": "+3V3", "2": "I2C_SCL"}, "iox", place=("R2", 0, 0, 0))
+    add("C4", "Device:C", "100n", "Capacitor_SMD:C_0805_2012Metric", {"1": "+3V3", "2": "GND"}, "iox", place=("C4", 0, 0, 0))
+    add("C5", "Device:C", "100n", "Capacitor_SMD:C_0805_2012Metric", {"1": "+3V3", "2": "GND"}, "iox", place=("C5", 0, 0, 0))
+    j10 = ["GND", "IN_P4", "IN_P5", "IN_P6", "IN_P7", "OUT_P3", "OUT_P4", "OUT_P5", "OUT_P6", "OUT_P7"]
+    add("J10", "Connector_Generic:Conn_01x10", "Spare expander I/O", "Connector_JST:JST_XH_B10B-XH-A_1x10_P2.50mm_Vertical",
+        {str(i + 1): n for i, n in enumerate(j10)}, "iox", place=("J10", 0, 0, 0))
+
+    # --- front panel cables ---
+    for ref, cs, box in (("J1", "LCD1_CS", "J1"), ("J2", "LCD2_CS", "J2")):
+        disp = ["+3V3", "GND", "LCD_SCLK", "LCD_MOSI", "LCD_DC", cs, "LCD_RST"]  # GC9A01 module order
+        add(ref, "Connector_Generic:Conn_01x07", "Display %s (GC9A01)" % ref[1], "Connector_JST:JST_XH_B7B-XH-A_1x07_P2.50mm_Vertical",
+            {str(i + 1): n for i, n in enumerate(disp)}, "disp", place=(box, 0, 0, 0))
+    for ref, short in (("J4", "TUNE"), ("J5", "VOL"), ("J6", "GAIN"), ("J7", "BAND")):
+        add(ref, "Connector_Generic:Conn_01x04", "Encoder " + short.lower(), "Connector_JST:JST_XH_B4B-XH-A_1x04_P2.50mm_Vertical",
+            {"1": "GND", "2": "ENC_%s_A" % short, "3": "ENC_%s_B" % short, "4": "SW_" + short}, "enc", place=(ref, 0, 0, 90))
+
+    # --- power (power_page.py) ---
+    pw = "pwr"
+    add("J8", "Connector_Generic:Conn_01x02", "13.8 V in", "TerminalBlock_Phoenix:TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal",
+        {"1": "VIN_RAW", "2": "GND"}, pw, place=("J8", 0, 0, 90))
+    add("F1", "Device:Polyfuse", "1A hold", "Fuse:Fuse_1812_4532Metric", {"1": "VIN_RAW", "2": "VIN_F"}, pw, place=("F1", 0, 0, 0))
+    add("D1", "Device:D_Schottky", "SS34", "Diode_SMD:D_SMA", {"2": "VIN_F", "1": "VIN_P"}, pw, place=("D1", 0, 0, 180))
+    add("D2", "Device:D_TVS", "SMBJ18A", "Diode_SMD:D_SMB", {"1": "VIN_P", "2": "GND"}, pw, place=("D2", 0, 0, 0))
+    add("C1", "Device:C_Polarized", "47u 35V", "Capacitor_SMD:CP_Elec_6.3x7.7", {"1": "VIN_P", "2": "GND"}, pw, place=("C1", 0, 0, 0))
+    add("L1", "Device:L", "4.7u", "Inductor_SMD:L_Taiyo-Yuden_MD-4040", {"1": "VIN_P", "2": "VBUCK_IN"}, pw, place=("L1", -0.8, 0, 0))
+    add("C6", "Device:C", "4.7u 50V", C1206, {"1": "VBUCK_IN", "2": "GND"}, pw, place=("C6", 0, -1.25, 0))
+    add("C12", "Device:C", "4.7u 50V", C1206, {"1": "VBUCK_IN", "2": "GND"}, pw, place=("C6", 0, 1.25, 0))
+    add("C9", "Device:C", "100n 50V", C0603, {"1": "VBUCK_IN", "2": "GND"}, pw, place=("C9", 0, 0, 0))
+    add("R5", "Device:R", "100k", R0603, {"1": "VBUCK_IN", "2": "BUCK_EN"}, pw, place=("R5", 0, -0.8, 0))
+    add("R6", "Device:R", "17k4", R0603, {"1": "BUCK_EN", "2": "GND"}, pw, place=("R5", 0, 0.8, 0))
+    add("U5", NAME + ":LMR38020F", "LMR38020FDDAR", "Package_SO:TI_SO-PowerPAD-8_ThermalVias",
+        {"1": "GND", "2": "BUCK_EN", "3": "VBUCK_IN", "4": "BUCK_RT", "5": "BUCK_FB", "7": "BUCK_BOOT",
+         "8": "BUCK_SW", "9": "GND"}, pw, place=("U5", 0, 0, 90))  # its courtyard is wider than the placement box
+    add("R8", "Device:R", "52k3", R0603, {"1": "BUCK_RT", "2": "GND"}, pw, place=("R8", -0.8, 0, 0))
+    add("R9", "Device:R", "1k", R0603, {"1": "BUCK_SYNC", "2": "BUCK_RT"}, pw, place=("R9", -0.8, 0, 0))
+    add("C10", "Device:C", "100n", C0603, {"1": "BUCK_BOOT", "2": "BUCK_SW"}, pw, place=("C10", 0, 0, 0))
+    add("L3", "Device:L", "15u", "Inductor_SMD:L_Bourns_SRN6045TA", {"1": "BUCK_SW", "2": "+5V"}, pw, place=("L3", 0, 0, 0))
+    add("R3", "Device:R", "100k", R0603, {"1": "+5V", "2": "BUCK_FB"}, pw, place=("R3", 0, -0.8, 0))
+    add("R4", "Device:R", "24k9", R0603, {"1": "BUCK_FB", "2": "GND"}, pw, place=("R3", 0, 0.8, 0))
+    for i, ref in enumerate(("C2", "C13", "C14")):
+        add(ref, "Device:C", "22u 25V", C1206, {"1": "+5V", "2": "GND"}, pw, place=("C2", (i - 1) * 2.4, 0, 90))
+    add("D3", "Device:D_Schottky", "SS14", "Diode_SMD:D_SMA", {"2": "+5V", "1": "5V_DEV"}, pw, place=("D3", 0.8, 0, 180))
+    add("U6", "Regulator_Linear:LD1117S33TR_SOT223", "LD1117S33", "Package_TO_SOT_SMD:SOT-223-3_TabPin2",
+        {"1": "GND", "2": "+3V3", "3": "+5V"}, pw, place=("U6", 0, 0, 0))
+    add("C7", "Device:C", "10u", C1206, {"1": "+5V", "2": "GND"}, pw, place=("C7", 0, 0, 0))
+    add("C3", "Device:C", "10u", C1206, {"1": "+3V3", "2": "GND"}, pw, place=("C3", 0, 0, 0))
+    add("L2", "Device:FerriteBead_Small", "600R@100MHz", "Inductor_SMD:L_0805_2012Metric", {"1": "+3V3", "2": "3V3_AUDIO"}, pw,
+        place=("L2", 0, 0, 0))
+    add("C8", "Device:C", "10u", C1206, {"1": "3V3_AUDIO", "2": "GND"}, pw, place=("C8", 0, 0, 0))
+    for i, (hx, hy) in enumerate(pcb_placement.HOLES):
+        add("H%d" % (i + 1), "Mechanical:MountingHole", "M3", "MountingHole:MountingHole_3.2mm_M3", {}, "mech",
+            place=("hole", hx, hy, 0))
+    return parts
+
+
+# ---------------------------------------------------------------- schematic
+
+GROUPS = [  # (group, title, origin x, origin y, row width), mm on an A3 sheet
+    ("pwr", "Power: 13.8 V in, 5 V buck clocked by the ESP32, 3.3 V LDO", 15, 25, 390),
+    ("mcu", "ESP32-S3-DevKitC-1 headers", 15, 130, 110),
+    ("iox", "I/O expanders and I2C", 130, 130, 170),
+    ("audio", "Teensy audio board (SGTL5000)", 305, 130, 105),
+    ("eth", "W5500 Ethernet module", 305, 200, 105),
+    ("enc", "Encoders", 130, 205, 170),
+    ("disp", "Displays", 130, 240, 105),
+    ("mech", "Mounting", 15, 245, 100),
+]
+GRID = 2.54
+STUB = 2.54
+
+
+def snap(v, g=GRID):
+    return round(v / g) * g
+
+
+def label_len(net):
+    return 1.0 * len(net) + 3
+
+
+def sym_extent(pins, nets):
+    """Box around the pins plus the labels hung on them, in schematic coords."""
+    xs, ys = [0.0], [0.0]
+    for n, _, _, x, y, a in pins:
+        sx, sy = x, -y
+        d = {0: (-1, 0), 180: (1, 0), 90: (0, 1), 270: (0, -1)}[a]
+        L = STUB + (label_len(nets[n]) if n in nets else 1)
+        xs += [sx, sx + d[0] * L]
+        ys += [sy, sy + d[1] * L]
+    return min(xs) - 2, min(ys) - 4, max(xs) + 2, max(ys) + 4
+
+
+def schematic(parts):
+    root = uid("root")
+    libsyms, items, pin_types = {}, [], {}
+    for p in parts + [Part("#FLG", "power:PWR_FLAG", "PWR_FLAG", "", {}, "")]:
+        if p.lib_id not in libsyms:
+            lib, name = p.lib_id.split(":")
+            s = flat_symbol(lib, name)
+            s[1] = Q(p.lib_id)
+            libsyms[p.lib_id] = s
+    # Nets fed only by passive parts need a PWR_FLAG for ERC: those with a
+    # power input pin and no power output pin on them.
+    for p in parts:
+        for n, _, typ, *_ in pins_of(libsyms[p.lib_id]):
+            if n in p.nets:
+                pin_types.setdefault(p.nets[n], set()).add(typ)
+    flags = sorted(net for net, t in pin_types.items() if "power_in" in t and "power_out" not in t)
+    for i, net in enumerate(flags):
+        parts.append(Part("#FLG%02d" % (i + 1), "power:PWR_FLAG", "PWR_FLAG", "", {"1": net}, "pwr"))
+
+    def wire(a, b, key):
+        items.append(["wire", ["pts", ["xy", num(a[0]), num(a[1])], ["xy", num(b[0]), num(b[1])]],
+                      ["stroke", ["width", "0"], ["type", "default"]], ["uuid", q(uid("w", key))]])
+
+    for g, title, gx, gy, gw in GROUPS:
+        members = [p for p in parts if p.group == g]
+        items.append(["text", q(title), ["exclude_from_sim", "no"], ["at", num(gx), num(gy - 8), "0"],
+                      ["effects", ["font", ["size", "2.54", "2.54"], ["bold", "yes"]], ["justify", "left", "bottom"]],
+                      ["uuid", q(uid("title", g))]])
+        cx, cy, row_h = gx, gy, 0.0
+        for p in members:
+            pins = pins_of(libsyms[p.lib_id])
+            p.pin_names = {n: nm for n, nm, *_ in pins}
+            x0, y0, x1, y1 = sym_extent(pins, p.nets)
+            w, h = x1 - x0, y1 - y0
+            if cx + w > gx + gw and cx > gx:
+                cx, cy, row_h = gx, cy + row_h + 6, 0.0
+            ox, oy = snap(cx - x0), snap(cy - y0)
+            cx += w + 4
+            row_h = max(row_h, h)
+            su = uid("sym", p.ref)
+            p.uuid = su
+            hidden_ref = p.ref.startswith("#")
+            inst = ["symbol", ["lib_id", q(p.lib_id)], ["at", num(ox), num(oy), "0"], ["unit", "1"],
+                    ["exclude_from_sim", "no"], ["in_bom", "no" if hidden_ref or p.group == "mech" else "yes"],
+                    ["on_board", "no" if hidden_ref else "yes"], ["dnp", "no"], ["uuid", q(su)],
+                    ["property", q("Reference"), q(p.ref), ["at", num(ox), num(oy + y0 + 1.5), "0"], font(hidden_ref)],
+                    ["property", q("Value"), q(p.value), ["at", num(ox), num(oy + y1 - 1.5), "0"], font(hidden_ref)],
+                    ["property", q("Footprint"), q(p.fp), ["at", num(ox), num(oy), "0"], font(True)],
+                    ["property", q("Datasheet"), q("~"), ["at", num(ox), num(oy), "0"], font(True)]]
+            for n, *_ in pins:
+                inst.append(["pin", q(n), ["uuid", q(uid("pin", p.ref, n))]])
+            inst.append(["instances", ["project", q(NAME), ["path", q("/" + root), ["reference", q(p.ref)], ["unit", "1"]]]])
+            items.append(inst)
+            for n, _, _, x, y, a in pins:
+                px, py = ox + x, oy - y
+                if n not in p.nets:
+                    items.append(["no_connect", ["at", num(px), num(py)], ["uuid", q(uid("nc", p.ref, n))]])
+                    continue
+                d = {0: (-1, 0), 180: (1, 0), 90: (0, 1), 270: (0, -1)}[a]
+                ex, ey = px + d[0] * STUB, py + d[1] * STUB
+                wire((px, py), (ex, ey), (p.ref, n))
+                ang, just = {(-1, 0): (180, "right"), (1, 0): (0, "left"), (0, 1): (270, "right"), (0, -1): (90, "left")}[d]
+                items.append(["label", q(p.nets[n]), ["at", num(ex), num(ey), str(ang)], ["fields_autoplaced", "yes"],
+                              ["effects", ["font", ["size", "1.27", "1.27"]], ["justify", just, "bottom"]],
+                              ["uuid", q(uid("lbl", p.ref, n))]])
+    sch = ["kicad_sch", ["version", "20250114"], ["generator", q("eeschema")], ["generator_version", q("9.0")],
+           ["uuid", q(root)], ["paper", q("A3")],
+           ["title_block", ["title", q("HL2 host (trial)")], ["comment", "1", q("Generated by tools/kicad_gen.py: edit the script, not this file")],
+            ["comment", "2", q("Module pin orders (audio board, W5500, displays) are unverified")]],
+           ["lib_symbols"] + list(libsyms.values())] + items + [
+           ["sheet_instances", ["path", q("/"), ["page", q("1")]]], ["embedded_fonts", "no"]]
+    (OUT / (NAME + ".kicad_sch")).write_text(dump(sch) + "\n")
+    return root, flags
+
+
+# ---------------------------------------------------------------- board
+
+DEBUG = "-v" in sys.argv
+OX, OY = 50.0, 50.0  # board's top-left corner on the KiCad page
+
+
+def board(parts, root):
+    import pcbnew as pn
+    mm = lambda x, y: pn.VECTOR2I_MM(OX + x, OY + y)  # noqa: E731
+    b = pn.CreateEmptyBoard()
+    b.SetCopperLayerCount(2)
+    boxes = {i.ref: i for i in pcb_placement.placement()}
+    nets = {}
+
+    def net(name):
+        if name not in nets:
+            n = pn.NETINFO_ITEM(b, "/" + name)  # local labels name their nets from the root sheet
+            b.Add(n)
+            nets[name] = n
+        return nets[name]
+
+    for p in parts:
+        if p.ref.startswith("#"):
+            continue
+        lib, name = p.fp.split(":")
+        print("fp", p.ref, flush=True) if DEBUG else None
+        fp = pn.FootprintLoad(str(KLIB / "footprints" / (lib + ".pretty")), name)
+        if fp is None:
+            sys.exit("footprint not found: " + p.fp)
+        fp.SetFPID(pn.LIB_ID(lib, name))
+        fp.SetReference(p.ref)
+        fp.SetValue(p.value)
+        fp.SetPath(pn.KIID_PATH("/" + p.uuid))
+        fp.SetSheetname("Root")
+        fp.SetSheetfile(NAME + ".kicad_sch")
+        b.Add(fp)
+        for pad in fp.Pads():
+            n = pad.GetNumber()
+            if n in p.nets:
+                pad.SetNet(net(p.nets[n]))
+            elif n in p.pin_names:  # what "Update PCB from Schematic" would call a no-connect pin's net
+                nn = "unconnected-(%s-%s-Pad%s)" % (p.ref, p.pin_names[n], n)
+                if nn not in nets:
+                    nets[nn] = pn.NETINFO_ITEM(b, nn)
+                    b.Add(nets[nn])
+                pad.SetNet(nets[nn])
+        box, a1, a2, a3 = p.place
+        if box == "hole":
+            fp.SetPosition(mm(a1, a2))
+            continue
+        it = boxes[box]
+        if a1 in ("row", "col"):  # a pin header under a module: pin 1 and pin n where the module needs them
+            n = a2
+            if a1 == "row":  # dev board, lying with USB to the left: pin 1 at the far (right) end
+                y = it.y + it.h / 2
+                p1, pn_ = (it.x + 1.27 + (n - 1) * 2.54, y), (it.x + 1.27, y)
+            else:  # audio board rows run top to bottom, pin 1 at the top
+                xx = it.x + it.w / 2
+                p1, pn_ = (xx, it.y + 1.27), (xx, it.y + 1.27 + (n - 1) * 2.54)
+            place_by_pads(pn, fp, str(n), mm(*p1), mm(*pn_))
+            continue
+        if a1 == "box":
+            fp.SetOrientationDegrees(0)
+        else:
+            fp.SetOrientationDegrees(a3)
+        bb = None
+        for pad in fp.Pads():  # centre on the pads: text and courtyard would skew it
+            pb = pad.GetBoundingBox()
+            if bb is None:
+                bb = pb
+            else:
+                bb.Merge(pb)  # in place: its return value is a non-owning alias, never keep it
+        c = bb.GetCenter()
+        want = mm(it.x + it.w / 2 + (a1 if a1 != "box" else 0), it.y + it.h / 2 + (a2 if a1 != "box" else 0))
+        fp.Move(pn.VECTOR2I(want.x - c.x, want.y - c.y))
+
+    # outline
+    for (x0, y0), (x1, y1) in (((0, 0), (100, 0)), ((100, 0), (100, 100)), ((100, 100), (0, 100)), ((0, 100), (0, 0))):
+        s = pn.PCB_SHAPE(b)
+        s.SetShape(pn.SHAPE_T_SEGMENT)
+        s.SetStart(mm(x0, y0))
+        s.SetEnd(mm(x1, y1))
+        s.SetLayer(pn.Edge_Cuts)
+        s.SetWidth(pn.FromMM(0.1))
+        b.Add(s)
+    # module outlines, for the eye
+    for it in boxes.values():
+        if it.layer != "module":
+            continue
+        s = pn.PCB_SHAPE(b)
+        s.SetShape(pn.SHAPE_T_RECT)
+        s.SetStart(mm(it.x, it.y))
+        s.SetEnd(mm(it.x + it.w, it.y + it.h))
+        s.SetLayer(pn.Dwgs_User)
+        s.SetWidth(pn.FromMM(0.15))
+        b.Add(s)
+        t = pn.PCB_TEXT(b)
+        t.SetText(it.title)
+        t.SetLayer(pn.Dwgs_User)
+        t.SetPosition(mm(it.x + it.w / 2, it.y + 3))
+        t.SetTextSize(pn.VECTOR2I_MM(1.5, 1.5))
+        b.Add(t)
+
+    def zone(layer, pts, netname=None, keepout=False, name=""):
+        z = pn.ZONE(b)
+        z.SetLayer(layer)
+        if keepout:
+            ls = pn.LSET()
+            ls.AddLayer(pn.F_Cu)
+            ls.AddLayer(pn.B_Cu)
+            z.SetLayerSet(ls)
+            z.SetIsRuleArea(True)
+            z.SetDoNotAllowCopperPour(True)
+            z.SetDoNotAllowTracks(True)
+            z.SetDoNotAllowVias(True)
+            z.SetDoNotAllowPads(True)
+            z.SetDoNotAllowFootprints(False)
+        else:
+            z.SetNet(net(netname))
+            z.SetLocalClearance(pn.FromMM(0.3))
+            z.SetMinThickness(pn.FromMM(0.25))
+            z.SetPadConnection(pn.ZONE_CONNECTION_THERMAL)
+        z.SetZoneName(name)
+        o = z.Outline()
+        o.NewOutline()
+        for x, y in pts:
+            o.Append(mm(x, y))
+        b.Add(z)
+        return z
+
+    ko = boxes["KO"]
+    zone(pn.F_Cu, [(ko.x, ko.y), (ko.x + ko.w, ko.y), (ko.x + ko.w, 100), (ko.x, 100)], keepout=True, name="antenna keepout")
+    edge = [(0.5, 0.5), (99.5, 0.5), (99.5, 99.5), (0.5, 99.5)]
+    zone(pn.B_Cu, edge, "GND", name="GND bottom")
+    zone(pn.F_Cu, edge, "GND", name="GND top")
+
+    ds = b.GetDesignSettings()
+    ds.SetCopperLayerCount(2)
+    b.BuildConnectivity()
+    path = OUT / (NAME + ".kicad_pcb")
+    pn.SaveBoard(str(path), b)
+    # ZONE_FILLER crashes on a board built in memory; on one loaded from its
+    # file (which sets up the project around it) it works.
+    b = pn.LoadBoard(str(path))
+    pn.ZONE_FILLER(b).Fill(b.Zones())
+    pn.SaveBoard(str(path), b)
+    return len(nets)
+
+
+def place_by_pads(pn, fp, last, p1, pn_):
+    """Turn and move fp so pad 1 lands on p1 and pad `last` on pn_."""
+    import math
+    fp.SetOrientationDegrees(0)
+    a, z = fp.FindPadByNumber("1").GetPosition(), fp.FindPadByNumber(last).GetPosition()
+    have = math.degrees(math.atan2(-(z.y - a.y), z.x - a.x))  # KiCad angles turn anticlockwise on screen
+    want = math.degrees(math.atan2(-(pn_.y - p1.y), pn_.x - p1.x))
+    fp.SetOrientationDegrees((want - have) % 360)
+    a = fp.FindPadByNumber("1").GetPosition()
+    fp.Move(pn.VECTOR2I(p1.x - a.x, p1.y - a.y))
+
+
+def project():
+    pro = {"meta": {"filename": NAME + ".kicad_pro", "version": 3},
+           "board": {"design_settings": {"rules": {"min_clearance": 0.2, "min_track_width": 0.2}}},
+           "schematic": {"legacy_lib_dir": "", "legacy_lib_list": []},
+           "sheets": [], "text_variables": {}}
+    (OUT / (NAME + ".kicad_pro")).write_text(json.dumps(pro, indent=2) + "\n")
+
+
+def main():
+    OUT.mkdir(parents=True, exist_ok=True)
+    write_custom_lib()
+    parts = netlist()
+    root, flags = schematic(parts)
+    n = board(parts, root)
+    project()
+    real = [p for p in parts if not p.ref.startswith("#")]
+    print("kicad: %d parts, %d nets, PWR_FLAG on %s -> %s" % (len(real), n, ", ".join(flags), OUT.relative_to(ROOT)))
+
+
+if __name__ == "__main__":
+    main()
