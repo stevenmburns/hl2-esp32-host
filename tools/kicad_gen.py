@@ -600,12 +600,29 @@ def place_by_pads(pn, fp, last, p1, pn_):
     fp.Move(pn.VECTOR2I(p1.x - a.x, p1.y - a.y))
 
 
+# Wide tracks where the current is: the 13.8 V input and the buck (2 A switch
+# node), then the 5 V and 3.3 V rails. (name, track, clearance, via, drill) mm.
+NETCLASSES = [("Default", 0.25, 0.2, 0.6, 0.3), ("Power", 0.6, 0.2, 0.8, 0.4), ("Supply", 0.5, 0.2, 0.7, 0.35)]
+NETCLASS_PATTERNS = [("Power", n) for n in ("/VIN_*", "/VBUCK_IN", "/BUCK_SW", "/+5V", "/5V_DEV")] + \
+                    [("Supply", n) for n in ("/GND", "/+3V3", "/3V3_AUDIO")]  # full net names, root sheet's slash included
+
+
 def project():
-    pro = {"meta": {"filename": NAME + ".kicad_pro", "version": 3},
-           "board": {"design_settings": {"rules": {"min_clearance": 0.2, "min_track_width": 0.2}}},
-           "schematic": {"legacy_lib_dir": "", "legacy_lib_list": []},
-           "sheets": [], "text_variables": {}}
-    (OUT / (NAME + ".kicad_pro")).write_text(json.dumps(pro, indent=2) + "\n")
+    """Merge the net classes into the project file pcbnew wrote with the board
+    (it rewrites the whole file on every save, so this must come after)."""
+    path = OUT / (NAME + ".kicad_pro")
+    pro = json.loads(path.read_text()) if path.exists() else {"meta": {"filename": path.name, "version": 3}}
+    net = pro.setdefault("net_settings", {})
+    template = next((c for c in net.get("classes", []) if c.get("name") == "Default"), {})
+    classes = []
+    for i, (name, track, clear, via, drill) in enumerate(NETCLASSES):
+        c = dict(template)
+        c.update({"name": name, "track_width": track, "clearance": clear, "via_diameter": via, "via_drill": drill,
+                  "priority": 2147483647 if name == "Default" else i})
+        classes.append(c)
+    net["classes"] = classes
+    net["netclass_patterns"] = [{"netclass": c, "pattern": p} for c, p in NETCLASS_PATTERNS]
+    path.write_text(json.dumps(pro, indent=2) + "\n")
 
 
 def main():
