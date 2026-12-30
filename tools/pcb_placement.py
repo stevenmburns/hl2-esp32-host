@@ -98,7 +98,7 @@ def placement():
     it.append(Item("C8", "10u for the audio board, 1206", "pwr", 57.0, 14.0, 4.5, 2.5, "pcb", 1.8))
     it.append(Item("U5", "LMR38020F buck, HSOIC-8 with pad", "pwr", 33.0, 7.0, 5.0, 6.2, "pcb", 1.7))
     it.append(Item("R8", "RT 52.3k, 0603", "pwr", 30.0, 8.5, 2.2, 1.2, "pcb", 0.6))
-    it.append(Item("R9", "1k sync from GPIO3, 0603", "pwr", 30.0, 5.5, 2.2, 1.2, "pcb", 0.6))
+    it.append(Item("R9", "1k sync from GPIO48, 0603", "pwr", 30.0, 5.5, 2.2, 1.2, "pcb", 0.6))
     it.append(Item("C10", "100n boot, 0603", "pwr", 39.0, 13.5, 2.2, 1.2, "pcb", 0.9))
     it.append(Item("L3", "15uH shielded, 6 x 6 mm", "pwr", 40.0, 6.0, 6.5, 6.5, "pcb", 4.5))
     it.append(Item("R3", "FB divider, 2 x 0603", "pwr", 38.0, 15.0, 2.2, 3.0, "pcb", 0.6))
@@ -302,7 +302,7 @@ td:nth-child(3),td:nth-child(4){{white-space:nowrap;font-variant-numeric:tabular
 <li>Teensy audio board Rev D: about 37 x 35.6 mm (retailer figure), pins on the Teensy 4.0 footprint (two rows of 14, 0.6" apart). I don't know which end the headphone jack is on: turn the board so the jack faces the right edge.</li>
 <li>W5500 module: the common blue module with an RJ45 jack and a 2 x 5 header, about 55 x 28 mm (third-party figure). Measure yours.</li>
 <li>Power parts follow docs/power.html. They and the passives are SMD where they're easy to hand-solder: SOIC-16, HSOIC-8, SOT-223, SMA, 0603 to 1210. U5's thermal pad needs a via or two to the ground plane: solder it with hot air, or through a hole drilled under it. Only the screw terminal and the headers are through-hole.</li>
-<li>R9 carries the buck's sync clock from GPIO3 on the dev board to U5's RT/SYNC pin. Run that trace over unbroken ground and away from the audio board.</li>
+<li>R9 carries the buck's sync clock from GPIO48 on the dev board to U5's RT/SYNC pin. Run that trace over unbroken ground and away from the audio board.</li>
 <li>Displays and encoders sit on the front panel, on JST-XH cables. J10 brings out the spare expander pins.</li>
 </ul>
 </section>

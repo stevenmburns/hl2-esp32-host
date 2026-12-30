@@ -29,7 +29,7 @@ R0 = 7  # dev board pin 1 strip
 RAILS = {0: "3V3", 1: "GND", H - 2: "3V3", H - 1: "GND"}  # full-length bus strips
 
 DEV_LEFT = ["NC", "NC", "NC", "TUNE_A", "TUNE_B", "SDA", "ETH_INT", "ETH_CS", "ETH_MISO", "ETH_MOSI",
-            "ETH_SCLK", "GAIN_A", "NC", "MCLK", "LCD_DC", "LCD_CS1", "LCD_MOSI", "LCD_SCLK", "GAIN_B",
+            "ETH_SCLK", "GAIN_A", "IOX_INT", "MCLK", "LCD_DC", "LCD_CS1", "LCD_MOSI", "LCD_SCLK", "GAIN_B",
             "BAND_A", "5V_DEV", "GND"]
 DEV_LEFT_LBL = ["3V3", "3V3", "RST", "4", "5", "6", "7", "15", "16", "17", "18", "8", "3", "46", "9", "10",
                 "11", "12", "13", "14", "5V", "GND"]
@@ -51,7 +51,7 @@ def pca8574(addr_bits, ports):
     """Pins 1..16 as (label, net)."""
     a = [("A%d" % i, "3V3" if addr_bits >> i & 1 else "GND") for i in range(3)]
     p = [("P%d" % i, ports.get(i, "NC")) for i in range(8)]
-    return a + p[:4] + [("VSS", "GND")] + p[4:] + [("INT", "NC"), ("SCL", "SCL"), ("SDA", "SDA"),
+    return a + p[:4] + [("VSS", "GND")] + p[4:] + [("INT", "IOX_INT"), ("SCL", "SCL"), ("SDA", "SDA"),
                                                    ("VDD", "3V3")]
 
 
@@ -433,7 +433,7 @@ def build(first=()):
 
 
 # A routing order known to work (found by build_best's search); tried first.
-ORDER = ('SW_TUNE', 'LCD_RST', 'SW_GAIN', 'SW_BAND', '5V_DEV', 'SDA', '3V3', 'SCL', 'GND')
+ORDER = ('SW_TUNE', 'LCD_RST', 'SW_GAIN', 'IOX_INT', 'SW_BAND', '5V_DEV', 'SDA', '3V3', 'SCL', 'GND')
 
 
 def build_best(tries=40):

@@ -218,11 +218,12 @@ menu "HL2 host hardware"
         config HL2_IOX_PIN_INT
             int "INT GPIO (both chips), -1 to poll"
             depends on HL2_IOX
-            default -1
+            default 3
             help
-                -1: read the input expander every 5 ms instead (one short
-                I2C read). The board leaves INT unconnected and gives GPIO3
-                to the buck's sync clock; an INT line saves those reads.
+                Both chips' open-drain INT pins, joined. The input expander is
+                read over I2C only when this line says something changed. -1
+                reads it every 5 ms instead (for boards that don't bring INT
+                out).
         config HL2_IOX_IN_ADDR
             hex "Input expander address"
             depends on HL2_IOX
@@ -251,7 +252,12 @@ menu "HL2 host hardware"
         config HL2_BUCK_SYNC_PIN
             int "Sync clock GPIO"
             depends on HL2_BUCK_SYNC
-            default 3
+            default 48
+            help
+                GPIO48 drives the RGB LED on v1.0 DevKitC-1 boards (and on
+                most N16R8 clones): remove the LED or cut its data trace, or
+                the clock makes it glow. On v1.1 boards the LED is on GPIO38
+                and GPIO48 is free.
     endmenu
 
     menu "Receiver"
