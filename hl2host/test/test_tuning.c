@@ -131,13 +131,20 @@ static void test_button(void)
     // 5 ms polls, 4 to debounce, 600 ms for a long press.
     tuning_btn_init(&b, 5, 4, 600);
     CHECK(hold(&b, 1, 50, &ev) == TUNING_BTN_NONE && ev == 0);
+    CHECK(!tuning_btn_busy(&b)); // released and settled: the encoder task may sleep
+    tuning_btn_update(&b, 0);
+    CHECK(tuning_btn_busy(&b)); // debouncing a press
+    hold(&b, 1, 1, &ev);
+    CHECK(!tuning_btn_busy(&b) && ev == 0); // a one-poll blip, rejected
     // Short press: nothing while held, a click on release.
     CHECK(hold(&b, 0, 40, &ev) == TUNING_BTN_NONE && ev == 0);
     CHECK(hold(&b, 1, 10, &ev) == TUNING_BTN_CLICK && ev == 1);
     // Long press: fires once while still held, nothing on release.
     ev = 0;
     CHECK(hold(&b, 0, 115, &ev) == TUNING_BTN_NONE && ev == 0); // 4 debounce + 111 polls < 600 ms
+    CHECK(tuning_btn_busy(&b)); // pressed, timing the long press
     CHECK(hold(&b, 0, 10, &ev) == TUNING_BTN_LONG && ev == 1);
+    CHECK(!tuning_btn_busy(&b)); // held after the long press: only the release matters
     CHECK(hold(&b, 0, 200, &ev) == TUNING_BTN_NONE && ev == 1);
     CHECK(hold(&b, 1, 10, &ev) == TUNING_BTN_NONE && ev == 1);
     // Bounce shorter than the debounce does nothing.

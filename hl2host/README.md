@@ -114,6 +114,13 @@ through two PCA8574 (or PCF8574) I2C expanders, both on 3.3 V:
   P3-P7 spare
 - SDA GPIO 6, SCL GPIO 38, both INT pins joined to GPIO 3
 
+The knobs are interrupt driven: the encoder task sleeps until an edge on
+an encoder pin, a switch pin or the expanders' INT line, polls every 5 ms
+while anything is moving (for debounce and long-press timing), and goes
+back to sleep 20 ms after everything stops. The expander is read over I2C
+only when INT says a switch changed. With INT set to -1 the task polls
+every 5 ms instead.
+
 Without the expanders the radio still runs: the encoders turn but have
 no switches, and the display uses its software reset. A switch can also
 go straight to a GPIO by setting its pin in menuconfig.

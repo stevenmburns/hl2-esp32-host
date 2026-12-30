@@ -55,6 +55,9 @@ typedef struct {
 void tuning_btn_init(tuning_btn_t *b, int poll_ms, int stable_polls, int long_ms);
 // Call every poll_ms with the raw pin level.
 tuning_btn_event_t tuning_btn_update(tuning_btn_t *b, int raw_level);
+// True while the button still needs polls without a new edge: a level change
+// being debounced, or a press not yet long enough to count as long.
+bool tuning_btn_busy(const tuning_btn_t *b);
 
 // Operating modes, and the FT8/FT4 dial frequencies (USB) per band.
 typedef enum { RADIO_SSB, RADIO_FT8, RADIO_FT4, RADIO_N_MODES } radio_mode_t;

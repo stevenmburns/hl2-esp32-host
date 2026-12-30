@@ -96,6 +96,8 @@ tuning_btn_event_t tuning_btn_update(tuning_btn_t *b, int raw_level)
     return ev;
 }
 
+bool tuning_btn_busy(const tuning_btn_t *b) { return b->stable != 0 || (b->level == 0 && !b->long_sent); }
+
 // WSJT-X's default dial frequencies, HF only (the HL2's range here).
 static const uint32_t k_ft8_dials[] = {1840000,  3573000,  5357000,  7074000,  10136000,
                                        14074000, 18100000, 21074000, 24915000, 28074000};

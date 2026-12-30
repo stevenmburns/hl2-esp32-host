@@ -35,5 +35,13 @@ bool iox_out_ok(void);
 // Before iox_init, or with no input chip, returns 0xFF (nothing pressed).
 uint8_t iox_read_inputs(void);
 
+// The input chip's interrupt GPIO, or -1 when there is none (no INT pin
+// configured, or no input chip answering): then only iox_read_inputs on a
+// timer can see a switch change.
+int iox_int_pin(void);
+// True while the interrupt line is low: a change iox_read_inputs has not yet
+// cleared. Always false without an interrupt pin.
+bool iox_in_pending(void);
+
 // Set one output bit; the others keep their last value. Safe from any task.
 esp_err_t iox_set_output(int bit, bool level);

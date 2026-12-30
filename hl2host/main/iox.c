@@ -98,6 +98,17 @@ uint8_t iox_read_inputs(void)
     return s_in_last;
 }
 
+int iox_int_pin(void) { return s_in ? CONFIG_HL2_IOX_PIN_INT : -1; }
+
+bool iox_in_pending(void)
+{
+#if CONFIG_HL2_IOX_PIN_INT >= 0
+    return s_in && gpio_get_level(CONFIG_HL2_IOX_PIN_INT) == 0;
+#else
+    return false;
+#endif
+}
+
 esp_err_t iox_set_output(int bit, bool level)
 {
     if (!s_out || bit < 0 || bit > 7) {
@@ -123,6 +134,8 @@ esp_err_t iox_init(void)
 bool iox_in_ok(void) { return false; }
 bool iox_out_ok(void) { return false; }
 uint8_t iox_read_inputs(void) { return 0xFF; }
+int iox_int_pin(void) { return -1; }
+bool iox_in_pending(void) { return false; }
 esp_err_t iox_set_output(int bit, bool level)
 {
     (void)bit;
