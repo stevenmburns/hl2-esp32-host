@@ -297,23 +297,23 @@ def netlist():
     add("D1", "Device:D_Schottky", "SS34", "Diode_SMD:D_SMA", {"2": "VIN_F", "1": "VIN_P"}, pw, place=("D1", 0, 0, 180))
     add("D2", "Device:D_TVS", "SMBJ18A", "Diode_SMD:D_SMB", {"1": "VIN_P", "2": "GND"}, pw, place=("D2", 0, 0, 0))
     add("C1", "Device:C_Polarized", "47u 35V", "Capacitor_SMD:CP_Elec_6.3x7.7", {"1": "VIN_P", "2": "GND"}, pw, place=("C1", 0, 0, 0))
-    add("L1", "Device:L", "4.7u", "Inductor_SMD:L_Taiyo-Yuden_MD-4040", {"1": "VIN_P", "2": "VBUCK_IN"}, pw, place=("L1", -0.8, 0, 0))
-    add("C6", "Device:C", "4.7u 50V", C1206, {"1": "VBUCK_IN", "2": "GND"}, pw, place=("C6", 0, -1.25, 0))
-    add("C12", "Device:C", "4.7u 50V", C1206, {"1": "VBUCK_IN", "2": "GND"}, pw, place=("C6", 0, 1.25, 0))
-    add("C9", "Device:C", "100n 50V", C0603, {"1": "VBUCK_IN", "2": "GND"}, pw, place=("C9", 0, 0, 0))
-    add("R5", "Device:R", "100k", R0603, {"1": "VBUCK_IN", "2": "BUCK_EN"}, pw, place=("R5", 0, -0.8, 0))
-    add("R6", "Device:R", "17k4", R0603, {"1": "BUCK_EN", "2": "GND"}, pw, place=("R5", 0, 0.8, 0))
+    add("L1", "Device:L", "4.7u", "Inductor_SMD:L_Taiyo-Yuden_MD-4040", {"1": "VIN_P", "2": "VBUCK_IN"}, pw, place=("buck",))
+    add("C6", "Device:C", "4.7u 50V", C1206, {"1": "VBUCK_IN", "2": "GND"}, pw, place=("buck",))
+    add("C12", "Device:C", "4.7u 50V", C1206, {"1": "VBUCK_IN", "2": "GND"}, pw, place=("buck",))
+    add("C9", "Device:C", "100n 50V", C0603, {"1": "VBUCK_IN", "2": "GND"}, pw, place=("buck",))
+    add("R5", "Device:R", "100k", R0603, {"1": "VBUCK_IN", "2": "BUCK_EN"}, pw, place=("buck",))
+    add("R6", "Device:R", "17k4", R0603, {"1": "BUCK_EN", "2": "GND"}, pw, place=("buck",))
     add("U5", NAME + ":LMR38020F", "LMR38020FDDAR", "Package_SO:TI_SO-PowerPAD-8_ThermalVias",
         {"1": "GND", "2": "BUCK_EN", "3": "VBUCK_IN", "4": "BUCK_RT", "5": "BUCK_FB", "7": "BUCK_BOOT",
-         "8": "BUCK_SW", "9": "GND"}, pw, place=("U5", 0, 0, 90))  # its courtyard is wider than the placement box
-    add("R8", "Device:R", "52k3", R0603, {"1": "BUCK_RT", "2": "GND"}, pw, place=("R8", -0.8, 0, 0))
-    add("R9", "Device:R", "1k", R0603, {"1": "BUCK_SYNC", "2": "BUCK_RT"}, pw, place=("R9", -0.8, 0, 0))
-    add("C10", "Device:C", "100n", C0603, {"1": "BUCK_BOOT", "2": "BUCK_SW"}, pw, place=("C10", 0, 0, 0))
-    add("L3", "Device:L", "15u", "Inductor_SMD:L_Bourns_SRN6045TA", {"1": "BUCK_SW", "2": "+5V"}, pw, place=("L3", 0, 0, 0))
-    add("R3", "Device:R", "100k", R0603, {"1": "+5V", "2": "BUCK_FB"}, pw, place=("R3", 0, -0.8, 0))
-    add("R4", "Device:R", "24k9", R0603, {"1": "BUCK_FB", "2": "GND"}, pw, place=("R3", 0, 0.8, 0))
+         "8": "BUCK_SW", "9": "GND"}, pw, place=("buck",))
+    add("R8", "Device:R", "52k3", R0603, {"1": "BUCK_RT", "2": "GND"}, pw, place=("buck",))
+    add("R9", "Device:R", "1k", R0603, {"1": "BUCK_SYNC", "2": "BUCK_RT"}, pw, place=("buck",))
+    add("C10", "Device:C", "100n", C0603, {"1": "BUCK_BOOT", "2": "BUCK_SW"}, pw, place=("buck",))
+    add("L3", "Device:L", "15u", "Inductor_SMD:L_Bourns_SRN6045TA", {"1": "BUCK_SW", "2": "+5V"}, pw, place=("buck",))
+    add("R3", "Device:R", "100k", R0603, {"1": "+5V", "2": "BUCK_FB"}, pw, place=("buck",))
+    add("R4", "Device:R", "24k9", R0603, {"1": "BUCK_FB", "2": "GND"}, pw, place=("buck",))
     for i, ref in enumerate(("C2", "C13", "C14")):
-        add(ref, "Device:C", "22u 25V", C1206, {"1": "+5V", "2": "GND"}, pw, place=("C2", (i - 1) * 2.4, 0, 90))
+        add(ref, "Device:C", "22u 25V", C1206, {"1": "+5V", "2": "GND"}, pw, place=("buck",))
     add("D3", "Device:D_Schottky", "SS14", "Diode_SMD:D_SMA", {"2": "+5V", "1": "5V_DEV"}, pw, place=("D3", 0.8, 0, 180))
     add("U6", "Regulator_Linear:LD1117S33TR_SOT223", "LD1117S33", "Package_TO_SOT_SMD:SOT-223-3_TabPin2",
         {"1": "GND", "2": "+3V3", "3": "+5V"}, pw, place=("U6", 0, 0, 0))
@@ -445,6 +445,88 @@ DEBUG = "-v" in sys.argv
 OX, OY = 50.0, 50.0  # board's top-left corner on the KiCad page
 
 
+# The buck regulator is laid out pad by pad around U5 instead of from the
+# placement boxes, and its critical copper is drawn here, locked, before the
+# autorouter sees the board. What decides how noisy a buck is:
+#   - the input loop, C9 then C6/C12 to VIN (pin 3) and GND (pin 1): its
+#     current is chopped every cycle, so it is kept to a few mm;
+#   - the switch node, SW (pin 8) to C10 and L3: a 13.8 V square wave, kept
+#     small and on the side away from the feedback;
+#   - the boot cap C10 on BOOT/SW with no vias;
+#   - the feedback divider R3/R4 at FB (pin 5), sensing 5 V at the output caps.
+# Coordinates are mm from U5's centre, U5 unrotated (pins 1-4 down its left
+# side, 5-8 up its right). BUCK_AT moves the whole block; pcb_placement.py's
+# boxes for these parts are their courtyards and follow it by hand.
+BUCK_AT = (35.5, 9.0)
+BUCK_PADS = {  # ref: where its pad 1 and pad 2 centres go (U5: pads 1 and 8)
+    "U5": ((-2.7, -1.905), (2.7, -1.905)),
+    "C9": ((-5.0, 0.14), (-5.0, -1.41)),  # 100n hard against VIN/GND; EN escapes by the via between
+    "C6": ((-7.0, 0.84), (-7.0, -2.11)),
+    "C12": ((-9.4, 0.84), (-9.4, -2.11)),
+    "L1": ((-6.5, 6.2), (-6.5, 3.4)),  # input filter, feeding the caps from below
+    "R5": ((-2.825, -5.4), (-1.175, -5.4)),  # EN divider above U5, reached through the EN via
+    "R6": ((-1.175, -3.7), (-2.825, -3.7)),
+    "R8": ((-2.825, 3.7), (-1.175, 3.7)),  # RT under pin 4
+    "R9": ((-1.175, 5.4), (-2.825, 5.4)),
+    "C10": ((4.6, -0.495), (4.6, -2.045)),  # BOOT, SW
+    "L3": ((6.925, -1.905), (11.075, -1.905)),  # pad 1 in line with SW
+    "C2": ((7.0, 2.325), (7.0, 5.275)),
+    "C13": ((9.4, 2.325), (9.4, 5.275)),
+    "C14": ((11.8, 2.325), (11.8, 5.275)),
+    "R4": ((1.475, 3.7), (3.125, 3.7)),  # FB divider under pin 5, away from L3
+    "R3": ((3.125, 5.4), (1.475, 5.4)),
+}
+BUCK_TRACKS = [  # (net, width, points), all on F.Cu
+    ("VBUCK_IN", 0.6, [(-9.4, 0.84), (-7.0, 0.84), (-5.0, 0.14), (-2.7, 0.635)]),
+    ("VBUCK_IN", 0.6, [(-6.5, 3.4), (-7.0, 0.84)]),
+    ("GND", 0.6, [(-9.4, -2.11), (-7.0, -2.11), (-5.0, -1.41), (-2.7, -1.905)]),
+    ("GND", 0.6, [(-9.4, -2.11), (-9.4, -3.6)]),
+    ("GND", 0.6, [(-7.0, -2.11), (-7.0, -3.6)]),
+    ("BUCK_EN", 0.25, [(-2.7, -0.635), (-4.0, -0.635)]),
+    ("BUCK_SW", 0.6, [(2.7, -1.905), (4.6, -2.045)]),
+    ("BUCK_SW", 1.0, [(4.6, -2.045), (6.925, -1.905)]),
+    ("BUCK_BOOT", 0.4, [(2.7, -0.635), (4.6, -0.495)]),
+    ("+5V", 0.8, [(11.075, -1.905), (11.8, 2.325), (9.4, 2.325), (7.0, 2.325)]),
+    ("+5V", 0.25, [(3.125, 5.4), (4.9, 5.4), (4.9, 2.325), (7.0, 2.325)]),  # FB sense from the output caps
+    ("BUCK_FB", 0.25, [(2.7, 1.905), (1.475, 3.7), (1.475, 5.4)]),
+    ("BUCK_RT", 0.25, [(-2.7, 1.905), (-2.825, 3.7), (-2.825, 5.4)]),
+] + [("GND", 0.6, [(x, 5.275), (x, 6.6)]) for x in (7.0, 9.4, 11.8)]
+BUCK_VIAS = [  # (net, x, y, diameter, drill): GND stitching by the caps, EN down to the router
+    ("GND", -9.4, -3.6, 0.7, 0.35), ("GND", -7.0, -3.6, 0.7, 0.35),
+    ("GND", 7.0, 6.6, 0.7, 0.35), ("GND", 9.4, 6.6, 0.7, 0.35), ("GND", 11.8, 6.6, 0.7, 0.35),
+    ("BUCK_EN", -4.0, -0.635, 0.6, 0.3),
+]
+
+
+def buck_copper(pn, b, net, mm):
+    """BUCK_TRACKS and BUCK_VIAS, locked: the autorouter keeps off them."""
+    bx, by = BUCK_AT
+    items = []
+    for name, w, pts in BUCK_TRACKS:
+        for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+            t = pn.PCB_TRACK(b)
+            t.SetStart(mm(bx + x0, by + y0))
+            t.SetEnd(mm(bx + x1, by + y1))
+            t.SetWidth(pn.FromMM(w))
+            t.SetLayer(pn.F_Cu)
+            t.SetNet(net(name))
+            t.SetLocked(True)
+            b.Add(t)
+            items.append(t)
+    for name, x, y, d, drill in BUCK_VIAS:
+        v = pn.PCB_VIA(b)
+        v.SetViaType(pn.VIATYPE_THROUGH)
+        v.SetPosition(mm(bx + x, by + y))
+        v.SetLayerPair(pn.F_Cu, pn.B_Cu)
+        v.SetWidth(pn.FromMM(d))
+        v.SetDrill(pn.FromMM(drill))
+        v.SetNet(net(name))
+        v.SetLocked(True)
+        b.Add(v)
+        items.append(v)
+    return items
+
+
 def board(parts, root):
     import pcbnew as pn
     mm = lambda x, y: pn.VECTOR2I_MM(OX + x, OY + y)  # noqa: E731
@@ -460,6 +542,7 @@ def board(parts, root):
             nets[name] = n
         return nets[name]
 
+    buck = []
     for p in parts:
         if p.ref.startswith("#"):
             continue
@@ -485,6 +568,15 @@ def board(parts, root):
                     nets[nn] = pn.NETINFO_ITEM(b, nn)
                     b.Add(nets[nn])
                 pad.SetNet(nets[nn])
+        if p.place[0] == "buck":
+            (x1, y1), (x2, y2) = BUCK_PADS[p.ref]
+            bx, by = BUCK_AT
+            place_by_pads(pn, fp, "8" if p.ref == "U5" else "2", mm(bx + x1, by + y1), mm(bx + x2, by + y2))
+            for pad in fp.Pads():  # solid to the pours: no thermal spokes in the current loops
+                if pad.GetNetname() == "/GND":
+                    pad.SetLocalZoneConnection(pn.ZONE_CONNECTION_FULL)
+            buck.append(fp)
+            continue
         box, a1, a2, a3 = p.place
         if box == "hole":
             fp.SetPosition(mm(a1, a2))
@@ -514,6 +606,13 @@ def board(parts, root):
         c = bb.GetCenter()
         want = mm(it.x + it.w / 2 + (a1 if a1 != "box" else 0), it.y + it.h / 2 + (a2 if a1 != "box" else 0))
         fp.Move(pn.VECTOR2I(want.x - c.x, want.y - c.y))
+
+    # the buck block moves as one in pcbnew: select any part of it and drag
+    g = pn.PCB_GROUP(b)
+    g.SetName("Buck regulator")
+    b.Add(g)
+    for it in buck + buck_copper(pn, b, net, mm):
+        g.AddItem(it)
 
     # outline
     for (x0, y0), (x1, y1) in (((0, 0), (100, 0)), ((100, 0), (100, 100)), ((100, 100), (0, 100)), ((0, 100), (0, 0))):
