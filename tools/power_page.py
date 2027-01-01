@@ -30,7 +30,7 @@ PARTS = [
     ("R5, R6", "100 k / 17.4 k, 1%", "0603", "EN divider: U5 starts at 8.4 V and stops below 7.4 V, so a sagging supply shuts it down cleanly. Keeps EN under VIN, as the datasheet requires."),
     ("U5", "TI LMR38020FDDAR", "HSOIC-8 with thermal pad", "Synchronous buck, 4.2-80 V in, 2 A. The F version runs forced PWM down to no load (no pulse skipping, so its spectrum is one line and its harmonics) and has no spread spectrum. Its RT/SYNC pin locks to a clock from 300 kHz to 2.1 MHz, and falls back to R8's frequency if the clock stops. PG (pin 6) is left open."),
     ("R8", "52.3 k, 1%", "0603", "RT: 500 kHz when no clock arrives, from TI's table. The pin must never float or be grounded."),
-    ("R9", "1 k", "0603", "Sync clock from GPIO48. The ESP32's pin is an input until the firmware starts the clock, so R8 alone sets the frequency through boot. Leave R9 off to run at 500 kHz always."),
+    ("R9", "10 k", "0603", "Sync clock from GPIO48. The ESP32's pin is an input until the firmware starts the clock, so R8 alone sets the frequency through boot. In sync mode RT/SYNC is high impedance, so the clock reaches it at about 3.3 V x 52.3k / 62.3k = 2.8 V, above the 2.0 V threshold. 10 k (not 1 k) keeps any current into the ESP32 while it is still unpowered small. Leave R9 off to run at 500 kHz always."),
     ("C10", "100 nF 16 V ceramic", "0603", "Bootstrap cap, BOOT to SW."),
     ("L3", "15 uH shielded, 2 A saturation or more", "about 6 x 6 mm", "TI's value for 5 V out. Ripple about 0.42 A at 500 kHz and 0.53 A at the lowest clock the firmware uses (400 kHz). Shielded keeps its field off the board."),
     ("R3, R4", "100 k / 24.9 k, 1%", "0603", "Feedback divider from TI's table: 1.0 V x (1 + 100/24.9) = 5.02 V."),
@@ -207,7 +207,7 @@ def schematic():
     s.ref(731, y + 60, "R8", "52.3k", "end")
     s.dot(745, G)
     s.res_h(745, y)
-    s.ref(775, y - 30, "R9", "1k")
+    s.ref(775, y - 30, "R9", "10k")
     s.add('<circle class="sym" cx="%g" cy="%g" r="4"/>' % (809, y))
     s.text(818, y + 5, "GPIO48 sync", "out", "start")
     # bootstrap cap from CB (top) to SW
@@ -384,7 +384,7 @@ tr.sum td{{font-weight:800}}
 <li>The ESP32 clocks U5 at 40 MHz / N, N from 40 to 100 (1 MHz down to 400 kHz). The LEDC makes it from the crystal-locked 80 MHz with a whole-number divider, so there is no jitter: each harmonic is one exact line, at a frequency the firmware knows.</li>
 <li>As you tune, the firmware keeps the nearest harmonic at least 30 kHz from the dial, outside the HL2's 48 kHz receive window. When it has to move the clock it picks one that puts the nearest harmonic 100 kHz clear, as close to 500 kHz as it can, so small tuning steps don't move it again. Across 20 m it changes once. Turn it on with HL2_BUCK_SYNC in menuconfig (buck_sync.c, buck_plan.c).</li>
 <li>One spot can't be cleared: every 40 MHz / N has a harmonic at 40 MHz, where the ESP32's crystal already sits. That's outside the HL2's bands.</li>
-<li>Without the clock (option off, ESP32 in reset or being flashed) R8 sets about 500 kHz: 430 to 650 kHz across parts and temperature, per the datasheet. The firmware only ever runs the pin as the clock or as an input; held steadily low through R9 it would act as a 1 k RT and push U5 far above its range.</li>
+<li>Without the clock (option off, ESP32 in reset or being flashed) R8 sets about 500 kHz: 430 to 650 kHz across parts and temperature, per the datasheet. The firmware only ever runs the pin as the clock or as an input; held steadily low through R9 it would act as a 10 k RT and push U5 to about 2.5 MHz, above its range.</li>
 <li>Keep U5, L3 and the caps in one corner, on a solid ground plane, away from the antenna and the audio board. Most of a buck's noise comes from layout, not the chip.</li>
 <li>D1 costs 0.4 V and about 0.1 W. A P-channel MOSFET in its place drops almost nothing, at the cost of one more part (a gate resistor and zener).</li>
 <li>U5 isn't a heat problem: at the 685 mA peak it loses about 0.3 W. Solder its thermal pad to ground with a few vias. U6 burns {ldo_w:.1f} W at peak; give its tab a few square centimetres of copper.</li>

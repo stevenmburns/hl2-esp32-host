@@ -6252,7 +6252,7 @@
 				)
 			)
 		)
-		(property "Value" "1k"
+		(property "Value" "10k"
 			(at 241.3 67.11 0)
 			(effects
 				(font
@@ -11119,27 +11119,9 @@
 			)
 		)
 	)
-	(wire
-		(pts
-			(xy 320.04 203.2)
-			(xy 317.5 203.2)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "cb39a5d5-7b38-5c21-aa9c-22b39c809a09")
-	)
-	(label "+3V3"
-		(at 317.5 203.2 180)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right bottom)
-		)
-		(uuid "f92da321-ec14-55a6-8b28-ccaad52e2d48")
+	(no_connect
+		(at 320.04 203.2)
+		(uuid "09015089-486f-5a3d-96af-b2a734fa7e3b")
 	)
 	(wire
 		(pts
@@ -11152,7 +11134,7 @@
 		)
 		(uuid "73834c7c-a528-531d-8291-e1c954d96844")
 	)
-	(label "ETH_MISO"
+	(label "ETH_INT"
 		(at 317.5 205.74 180)
 		(fields_autoplaced yes)
 		(effects
@@ -11174,7 +11156,7 @@
 		)
 		(uuid "ddffb16b-5424-58e4-9cda-924ff5a9fdc8")
 	)
-	(label "ETH_SCLK"
+	(label "ETH_RST"
 		(at 317.5 208.28 180)
 		(fields_autoplaced yes)
 		(effects
@@ -11196,7 +11178,7 @@
 		)
 		(uuid "b148bdff-842b-5052-b50a-31756b39d756")
 	)
-	(label "ETH_RST"
+	(label "GND"
 		(at 317.5 210.82 180)
 		(fields_autoplaced yes)
 		(effects
@@ -11222,7 +11204,7 @@
 		)
 		(uuid "e5bccac4-07dd-5227-bd08-3ae6727a0ed7")
 	)
-	(label "GND"
+	(label "ETH_SCLK"
 		(at 335.28 203.2 0)
 		(fields_autoplaced yes)
 		(effects
@@ -11244,7 +11226,7 @@
 		)
 		(uuid "2787e331-5d42-5c79-8850-9c2529789cd9")
 	)
-	(label "ETH_MOSI"
+	(label "ETH_CS"
 		(at 335.28 205.74 0)
 		(fields_autoplaced yes)
 		(effects
@@ -11266,7 +11248,7 @@
 		)
 		(uuid "b0f8ef39-7e41-5542-b141-44cf40dfa8ff")
 	)
-	(label "ETH_CS"
+	(label "ETH_MOSI"
 		(at 335.28 208.28 0)
 		(fields_autoplaced yes)
 		(effects
@@ -11288,7 +11270,7 @@
 		)
 		(uuid "c6a42670-bc0a-55cd-89c8-259096ae91b9")
 	)
-	(label "ETH_INT"
+	(label "ETH_MISO"
 		(at 335.28 210.82 0)
 		(fields_autoplaced yes)
 		(effects
@@ -11299,9 +11281,27 @@
 		)
 		(uuid "b924a232-c6fa-5cb7-8092-5a9041f79208")
 	)
-	(no_connect
-		(at 332.74 213.36)
-		(uuid "3042f0a6-bda7-5599-a22b-e3f29c6330f8")
+	(wire
+		(pts
+			(xy 332.74 213.36)
+			(xy 335.28 213.36)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "c9732332-c1bf-525a-9c86-c379a3573049")
+	)
+	(label "+3V3"
+		(at 335.28 213.36 0)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left bottom)
+		)
+		(uuid "7c7f8a32-3c2c-5e54-a615-a946d9d84154")
 	)
 	(text "Encoders"
 		(exclude_from_sim no)

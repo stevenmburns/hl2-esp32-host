@@ -100,7 +100,7 @@ def placement():
     it.append(Item("C8", "10u for the audio board, 1206", "pwr", 57.0, 14.0, 4.5, 2.5, "pcb", 1.8))
     it.append(Item("U5", "LMR38020F buck, HSOIC-8 with pad", "pwr", 31.45, 6.25, 8.1, 5.5, "pcb", 1.7))
     it.append(Item("R8", "RT 52.3k, 0603", "pwr", 32.0, 11.9, 3.0, 1.55, "pcb", 0.6))
-    it.append(Item("R9", "1k sync from GPIO48, 0603", "pwr", 32.0, 13.6, 3.0, 1.55, "pcb", 0.6))
+    it.append(Item("R9", "10k sync from GPIO48, 0603", "pwr", 32.0, 13.6, 3.0, 1.55, "pcb", 0.6))
     it.append(Item("C10", "100n boot, 0603", "pwr", 39.55, 6.2, 1.55, 3.05, "pcb", 0.9))
     it.append(Item("L3", "15uH shielded, 6 x 6 mm", "pwr", 41.2, 3.8, 7.1, 6.6, "pcb", 4.5))
     it.append(Item("R3", "FB divider, 2 x 0603", "pwr", 36.3, 11.9, 3.0, 3.25, "pcb", 0.6))

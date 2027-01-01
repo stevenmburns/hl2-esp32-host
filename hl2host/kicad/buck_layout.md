@@ -57,7 +57,7 @@ block is the group "Buck regulator".
 | Boot cap | C10 across pins 7 and 8, 0.6 mm tracks | 2.2 mm, no vias | 11.4 mm, 2 vias |
 | Feedback | R3/R4 under pin 5, on the side away from L3; 5 V sensed at C2 | FB 3.9 mm, no vias | 18.8 mm, 2 vias |
 | Output caps | C2, C13, C14 under L3, on a 0.8 mm rail from L3 pad 2 | | about 13 mm from U5 |
-| Ground | A bottom-layer rule area over the block bans tracks (vias and the pour only), so the plane under it stays whole. Cap and U5 ground pads join the pours solidly; 7 stitching vias by the caps; 12 thermal vias under U5's pad | no bottom-layer tracks under the block | thermal spokes; tracks across the bottom plane; 8 thermal vias |
+| Ground | Two solid inner ground planes under the whole board. A bottom-layer rule area over the block bans routed tracks there too. Cap and U5 ground pads join the pours solidly; 7 stitching vias by the caps; 12 thermal vias under U5's pad, all into both inner planes | no tracks under the block on the inner or bottom layers | thermal spokes; tracks across the bottom plane; 8 thermal vias |
 | RT | R8 (and R9 for sync) under pin 4 | 3.5 mm, no vias | 15.2 mm, 2 vias |
 | EN | R5/R6 at the far end of the input rail, beyond C12. EN leaves pin 2 between the input-loop tracks and runs under C9, C6 and C12, between their pads (why C9 is an 0805: its 0.9 mm pad gap fits a 0.2 mm track) | 10.8 mm, top layer, no vias | 7.7 mm |
 | VBUCK_IN | The 0.6 mm input rail, plus a 0.25 mm DC tap to R5 (0.1 mA, so its length hardly matters) | 11.9 mm in all, no vias | 22.6 mm, 2 vias |
@@ -65,25 +65,25 @@ block is the group "Buck regulator".
 ## Checked against the datasheet
 
 Each rule in SNVSC40E, paraphrased, with what the board does. ✅ met, ⚠️ met
-as far as two layers allow, ❌ not met.
+in part, ❌ not met.
 
 | Datasheet rule | Where | Board | |
 |---|---|---|---|
 | Input caps as close as possible to VIN and GND (adjacent pins 3 and 1); keep that loop small, with short, wide traces | 9.5.1, pin table | C9 0.64 mm from the pins' ends, C6 and C12 behind it, 0.6 mm tracks | ✅ |
-| Vias around the input caps into the VIN and GND planes | 9.5.1 | GND vias at C9, C6, C12 and R6; there's no VIN plane on two layers | ⚠️ |
+| Vias around the input caps into the VIN and GND planes | 9.5.1 | GND vias at C9, C6, C12 and R6 into both inner ground planes; there's no VIN plane (both inner layers are ground) | ⚠️ |
 | 100 nF boot cap close to the device, with short, wide traces to BOOT and SW | 9.5.1, pin table | 100 nF C10, 2.2 mm, 0.6 mm tracks | ✅ |
 | Feedback divider close to FB, with short FB and GND connections; the VOUT connection can be longer but must stay clear of SW | 9.5.1 | R3/R4 under pin 5, on the far side from SW; the sense track comes from C2 and runs away from L3 | ✅ |
-| At least one solid ground plane on an inner layer | 9.5.1, 9.5.1.1 | Two layers: the bottom is the plane, kept free of tracks under the block | ⚠️ |
-| Thermal pad soldered to the ground plane | 9.5.1, pin table | 12 vias from the pad to the bottom plane | ✅ |
+| At least one solid ground plane on an inner layer | 9.5.1, 9.5.1.1 | Two: In1 and In2 are both solid ground | ✅ |
+| Thermal pad soldered to the ground plane | 9.5.1, pin table | 12 vias from the pad into both inner planes and the bottom pour | ✅ |
 | Wide, direct paths for VIN, VOUT and GND | 9.5.1 | VIN 0.6 mm, VOUT 0.8 mm, GND pours | ✅ |
-| Enough copper for heat; 2 oz copper top and bottom, never under 1 oz | 9.5.1 | Pours on both sides; the stackup is 2 oz (70 µm) top and bottom, and the Gerber job file says so | ✅ |
+| Enough copper for heat; 2 oz copper top and bottom, never under 1 oz | 9.5.1 | 1 oz outer, the minimum. A deliberate choice: two inner planes spread the heat, and at our load (roughly 0.5 to 1 A at 5 V, an estimate) U5 dissipates a few hundred mW, far from the datasheet's 2 A case. 2 oz would add $36.40 | ⚠️ |
 | Small SW area, short and wide to the inductor | 9.5.1 | 4.5 mm, 0.6 then 1.0 mm | ✅ |
-| GND, VIN and SW traces on one side of the plane; sensitive routes on the other | 9.5.1.1 | All on top, above the bottom plane. On two layers the sensitive routes share the top | ⚠️ |
+| GND, VIN and SW traces on one side of the plane; sensitive routes on the other | 9.5.1.1 | All on top, and kept off the bottom under the block. Elsewhere the router uses both outer layers for signals, so this holds under the regulator, not board-wide | ⚠️ |
 | At least a 4 × 3 array of 10-mil thermal vias, evenly spread under the pad | 9.5.1.1 | 3 × 4 at 0.8 mm pitch, 0.3 mm drills (the board's minimum hole) | ✅ |
-| Four layers, 2/1/1/2 oz | 9.5.1.1 | Two layers | ❌ |
+| Four layers, 2/1/1/2 oz | 9.5.1.1 | Four layers, 1/0.5/0.5/1 oz | ⚠️ |
 | EN: may tie to VIN; never leave it floating | pin table | R5/R6 divider | ✅ |
-| RT/SYNC: never float it or short it to ground; 52.3 kΩ gives 500 kHz | 8.3.4, Table 8-1 | R8 52.3 kΩ. The firmware only drives GPIO48 as a clock or leaves it as an input, because held low it would act as a 1 kΩ RT | ✅ |
-| External clock: 300 kHz to 2.1 MHz; high at least 2.0 V, low at most 0.6 V; pulses over 50 ns. A high-impedance source drives the pin directly, with RT to ground | 8.3.4, electrical table | The firmware makes 400 kHz to 1 MHz. The 3.3 V clock through R9 (1 kΩ) reaches about 3.24 V at the pin | ✅ |
+| RT/SYNC: never float it or short it to ground; 52.3 kΩ gives 500 kHz | 8.3.4, Table 8-1 | R8 52.3 kΩ. The firmware only drives GPIO48 as a clock or leaves it as an input, because held low it would act as a 10 kΩ RT (about 2.5 MHz, above the range) | ✅ |
+| External clock: 300 kHz to 2.1 MHz; high at least 2.0 V, low at most 0.6 V; pulses over 50 ns. A high-impedance source drives the pin directly, with RT to ground | 8.3.4, electrical table | The firmware makes 400 kHz to 1 MHz. The pin is high impedance in sync mode, so the 3.3 V clock through R9 (10 kΩ) reaches about 3.3 × 52.3 / 62.3 = 2.8 V. 10 kΩ rather than 1 kΩ keeps any current into the still-unpowered ESP32 small at power-up | ✅ |
 | Part: the F version is forced PWM with no spread spectrum | 5 | LMR38020FDDAR | ✅ |
 | Don't use a snap-back (thyristor-type) TVS on the input | 9.4 | SMBJ18A, a clamping TVS | ✅ |
 | Don't let VIN fall below VOUT, or the output caps discharge through the device | 9.4 | D1 is in series with the input, so a shorted supply can't pull VBUCK_IN down through it | ✅ |
@@ -101,11 +101,10 @@ It differs in three details:
 
 ## What is still wrong
 
-- **Two layers.** The datasheet wants four layers (2/1/1/2 oz). The board is
-  two layers with 2 oz outer copper. Four layers would also move the
-  sensitive signals to the other side of a plane. Remember to choose 2 oz
-  when ordering: the board house reads copper weight from the order form,
-  not the files.
+- **Copper weight.** The datasheet wants 2/1/1/2 oz; the board is 1/0.5/0.5/1 oz,
+  chosen on cost and load (see the table). If U5 runs hot at the real load,
+  2 oz outer is the first thing to change. Copper weight and layer count
+  come from the order form, not the files.
 - **Stray ground tracks.** Freerouting routes ground too, since the pours are
   taken off while it runs, and it ran a few ground tracks through the block
   on top. One loops around L3, between its pads. They merge into the top

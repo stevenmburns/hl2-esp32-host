@@ -57,6 +57,40 @@ def apply_netclasses(b):
     return {n: b.FindNet(n).GetNetClassName() for n in ("/BUCK_SW", "/GND", "/I2C_SDA")}
 
 
+def strip_inner_layers(dsn, names):
+    """Remove the inner copper layers from a DSN file, so Freerouting routes a
+    two-layer board: it routes on layers typed as power planes too. The vias
+    keep their through-hole padstack names ("Via[0-3]_..."), so the import puts
+    back through vias, and the inner planes come back with the pours."""
+    text = dsn.read_text()
+    openers = ("(layer ", "(shape ", "(keepout ", "(wire_keepout ", "(via_keepout ")
+    for name in names:
+        while True:
+            m = text.find(" " + name + " ")
+            if m < 0:
+                m = text.find(" " + name + "\n")
+            if m < 0:
+                break
+            start = max(text.rfind(o, 0, m + 1) for o in openers)
+            depth, i = 0, start
+            while True:  # the list that opens at start and closes after m
+                c = text[i]
+                depth += c == "("
+                depth -= c == ")"
+                if depth == 0:
+                    break
+                i += 1
+            if i < m:
+                sys.exit("could not place %s in the DSN at offset %d" % (name, m))
+            j = i + 1
+            while j < len(text) and text[j] in " \t":
+                j += 1
+            if j < len(text) and text[j] == "\n":
+                j += 1
+            text = text[:start].rstrip(" \t") + text[j:] if text[start - 1] != "\n" else text[:start] + text[j:]
+    dsn.write_text(text)
+
+
 def key(t):
     """A track or via by where it is, so the locked ones can be found again after the import."""
     if t.GetClass() == "PCB_VIA":
@@ -82,6 +116,8 @@ def main():
             b.Remove(z)  # put back after the import; the antenna rule area stays
         if not pn.ExportSpecctraDSN(b, str(dsn)):
             sys.exit("DSN export failed")
+        inner = [b.GetLayerName(lay) for lay in b.GetEnabledLayers().CuStack() if lay not in (pn.F_Cu, pn.B_Cu)]
+        strip_inner_layers(dsn, inner)  # the inner layers are ground planes
         with open(log, "w") as f:
             rc = subprocess.run([str(FR), "-de", str(dsn), "-do", str(ses), "-mp", str(args.passes),
                                  "--usage_and_diagnostic_data.disable_analytics=true", "--gui.enabled=false"],
@@ -91,6 +127,9 @@ def main():
             sys.exit("Freerouting failed (exit %d):\n%s" % (rc, log.read_text()[-2000:]))
         if not pn.ImportSpecctraSES(b, str(ses)):
             sys.exit("SES import failed")
+        for v in b.GetTracks():  # the router saw two layers, so its vias came back as "blind" F.Cu-B.Cu
+            if v.GetClass() == "PCB_VIA" and v.TopLayer() == pn.F_Cu and v.BottomLayer() == pn.B_Cu:
+                v.SetViaType(pn.VIATYPE_THROUGH)
         lost = fixed - {key(t) for t in b.GetTracks()}
         if lost:
             sys.exit("the import dropped %d of the %d locked tracks and vias" % (len(lost), len(fixed)))
@@ -99,6 +138,9 @@ def main():
         pn.ZONE_FILLER(b).Fill(b.Zones())
         pn.SaveBoard(str(PCB), b)
     tracks = [t for t in b.GetTracks()]
+    inner = sorted({t.GetNetname() for t in tracks if t.GetClass() == "PCB_TRACK" and t.GetLayer() not in (pn.F_Cu, pn.B_Cu)})
+    if inner:
+        sys.exit("tracks on the inner ground planes: " + ", ".join(inner))
     vias = sum(1 for t in tracks if t.GetClass() == "PCB_VIA")
     length = sum(t.GetLength() for t in tracks if t.GetClass() == "PCB_TRACK") / 1e6
     print("routed: %d segments, %d vias, %.0f mm of track" % (len(tracks) - vias, vias, length))

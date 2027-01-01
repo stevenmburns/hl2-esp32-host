@@ -251,10 +251,16 @@ def netlist():
             "Connector_PinSocket_2.54mm:PinSocket_1x14_P2.54mm_Vertical",
             {str(i + 1): audio[c] for i, c in enumerate(col) if c in audio}, "audio", place=(box, "col", 14, 0))
 
-    # --- W5500 module, 2x5 header (pin order of the common blue module: check yours) ---
+    # --- W5500 module (DIYables-style), 2x5 header, confirmed by the user 2026-12-31.
+    # The module numbers its header by column: 1-5 down one side (NC, INT, RST,
+    # GND, 5V), 6-10 down the other (SCLK, SCS, MOSI, MISO, 3.3V). J15 numbers
+    # across the rows (odd/even), so J15 pin 2r-1 is module pin r and J15 pin 2r
+    # is module pin 5+r: the same position with both headers seen from the top,
+    # wired pin for pin. The module runs from our 3.3 V; its 5V input (to its
+    # own regulator) stays unconnected so that regulator isn't fed from both ends.
     add("J15", "Connector_Generic:Conn_02x05_Odd_Even", "W5500 module", "Connector_PinSocket_2.54mm:PinSocket_2x05_P2.54mm_Vertical",
-        {"1": "+3V3", "2": "GND", "3": "ETH_MISO", "4": "ETH_MOSI", "5": "ETH_SCLK", "6": "ETH_CS",
-         "7": "ETH_RST", "8": "ETH_INT"}, "eth", place=("U7s", "box", 0, 0))
+        {"2": "ETH_SCLK", "3": "ETH_INT", "4": "ETH_CS", "5": "ETH_RST", "6": "ETH_MOSI",
+         "7": "GND", "8": "ETH_MISO", "10": "+3V3"}, "eth", place=("U7s", "box", 0, 0))
 
     # --- expanders ---
     def iox(addr, p):
@@ -282,7 +288,9 @@ def netlist():
 
     # --- front panel cables ---
     for ref, cs, box in (("J1", "LCD1_CS", "J1"), ("J2", "LCD2_CS", "J2")):
-        disp = ["+3V3", "GND", "LCD_SCLK", "LCD_MOSI", "LCD_DC", cs, "LCD_RST"]  # GC9A01 module order
+        # GC9A01 module's header, right to left with the display face up (user, 2026-12-31):
+        # VCC, GND, SCL, SDA, DC, CS, RST. Pin 1 is VCC: a straight-through cable.
+        disp = ["+3V3", "GND", "LCD_SCLK", "LCD_MOSI", "LCD_DC", cs, "LCD_RST"]
         add(ref, "Connector_Generic:Conn_01x07", "Display %s (GC9A01)" % ref[1], "Connector_JST:JST_XH_B7B-XH-A_1x07_P2.50mm_Vertical",
             {str(i + 1): n for i, n in enumerate(disp)}, "disp", place=(box, 0, 0, 0))
     for ref, short in (("J4", "TUNE"), ("J5", "VOL"), ("J6", "GAIN"), ("J7", "BAND")):
@@ -308,7 +316,7 @@ def netlist():
         {"1": "GND", "2": "BUCK_EN", "3": "VBUCK_IN", "4": "BUCK_RT", "5": "BUCK_FB", "7": "BUCK_BOOT",
          "8": "BUCK_SW", "9": "GND"}, pw, place=("buck",))
     add("R8", "Device:R", "52k3", R0603, {"1": "BUCK_RT", "2": "GND"}, pw, place=("buck",))
-    add("R9", "Device:R", "1k", R0603, {"1": "BUCK_SYNC", "2": "BUCK_RT"}, pw, place=("buck",))
+    add("R9", "Device:R", "10k", R0603, {"1": "BUCK_SYNC", "2": "BUCK_RT"}, pw, place=("buck",))
     add("C10", "Device:C", "100n", C0603, {"1": "BUCK_BOOT", "2": "BUCK_SW"}, pw, place=("buck",))
     add("L3", "Device:L", "15u", "Inductor_SMD:L_Bourns_SRN6045TA", {"1": "BUCK_SW", "2": "+5V"}, pw, place=("buck",))
     add("R3", "Device:R", "100k", R0603, {"1": "+5V", "2": "BUCK_FB"}, pw, place=("buck",))
@@ -507,7 +515,9 @@ BUCK_VIAS = [  # (net, x, y, diameter, drill): GND stitching by the caps, then t
 # 0.3 mm drills (the board's minimum hole; more copper, not less).
 BUCK_VIAS += [("GND", x, y, 0.6, 0.3) for x in (-0.8, 0.0, 0.8) for y in (-1.2, -0.4, 0.4, 1.2)]
 # Bottom-layer rule area over the block: no tracks (vias and the ground pour
-# only), so the plane under the regulator stays whole.
+# only). The inner planes are whole anyway; this keeps routed signals off
+# the far face of the regulator too, so its noisy copper stays on top (TI:
+# GND, VIN and SW on one side of the planes, sensitive routes on the other).
 BUCK_PLANE = ((-14.7, -5.4), (13.2, 7.3))
 
 
@@ -560,7 +570,9 @@ def board(parts, root):
     import pcbnew as pn
     mm = lambda x, y: pn.VECTOR2I_MM(OX + x, OY + y)  # noqa: E731
     b = pn.CreateEmptyBoard()
-    b.SetCopperLayerCount(2)
+    b.SetCopperLayerCount(LAYERS)
+    for inner in (pn.In1_Cu, pn.In2_Cu):  # ground planes, not routing layers
+        b.SetLayerType(inner, pn.LT_POWER)
     boxes = {i.ref: i for i in pcb_placement.placement()}
     nets = {}
 
@@ -675,8 +687,8 @@ def board(parts, root):
         z.SetLayer(layer)
         if keepout:
             ls = pn.LSET()
-            ls.AddLayer(pn.F_Cu)
-            ls.AddLayer(pn.B_Cu)
+            for lay in (pn.F_Cu, pn.In1_Cu, pn.In2_Cu, pn.B_Cu):
+                ls.AddLayer(lay)
             z.SetLayerSet(ls)
             z.SetIsRuleArea(True)
             z.SetDoNotAllowCopperPour(True)
@@ -702,9 +714,14 @@ def board(parts, root):
     edge = [(0.5, 0.5), (99.5, 0.5), (99.5, 99.5), (0.5, 99.5)]
     zone(pn.B_Cu, edge, "GND", name="GND bottom")
     zone(pn.F_Cu, edge, "GND", name="GND top")
+    zone(pn.In1_Cu, edge, "GND", name="GND plane 1")
+    zone(pn.In2_Cu, edge, "GND", name="GND plane 2")
+    # The inner layers stay whole: they are typed as power planes (above), so
+    # the router keeps tracks off them. (A no-tracks rule area there would reach
+    # Freerouting as a keepout that blocks vias too.)
 
     ds = b.GetDesignSettings()
-    ds.SetCopperLayerCount(2)
+    ds.SetCopperLayerCount(LAYERS)
     jlc_rules(pn, ds)
     b.BuildConnectivity()
     path = OUT / (NAME + ".kicad_pcb")
@@ -718,41 +735,54 @@ def board(parts, root):
     return len(nets)
 
 
-# JLCPCB's published limits for a 2-layer FR-4 board with 2 oz outer copper
-# (jlcpcb.com/capabilities/pcb-capabilities), mm. 2 oz raises track and gap
-# from 0.10 to 0.16 and the PTH annular ring to 0.254. Vias stay at or above
-# 0.2 mm holes and 0.45 mm pads, the smallest that costs nothing extra.
-# Copper to the routed edge is kept at 0.5 (JLCPCB: 0.2, routing +-0.2).
-JLC = {"track": 0.16, "clearance": 0.16, "via": 0.45, "hole": 0.2, "via_ring": 0.075,
+# JLCPCB's published limits for a 4-layer FR-4 board, 1 oz outer and 0.5 oz
+# inner copper (jlcpcb.com/capabilities/pcb-capabilities), mm. Track and gap
+# 0.10 (the smallest without a surcharge; the net classes stay far wider).
+# Vias stay at or above 0.2 mm holes and 0.45 mm pads, the smallest that costs
+# nothing extra. Copper to the routed edge is kept at 0.5 (JLCPCB: 0.2,
+# routing +-0.2).
+LAYERS = 4
+JLC = {"track": 0.10, "clearance": 0.10, "via": 0.45, "hole": 0.2, "via_ring": 0.075,
        "hole_to_hole": 0.2, "hole_clearance": 0.2, "edge": 0.5, "silk_text": 1.0, "silk_line": 0.15}
 # The limits that differ for component (PTH) pads, as custom DRC rules.
 JLC_DRU = """(version 1)
-# JLCPCB, 2-layer, 2 oz outer copper: limits for plated component holes.
-(rule "JLCPCB 2 oz: PTH annular ring"
-  (constraint annular_width (min 0.254mm))
+# JLCPCB, 4-layer, 1 oz outer / 0.5 oz inner: limits for plated component holes.
+(rule "JLCPCB: PTH annular ring"
+  (constraint annular_width (min 0.2mm))
   (condition "A.Type == 'Pad'"))
 (rule "JLCPCB: PTH hole to copper"
   (constraint hole_clearance (min 0.28mm))
+  (condition "A.Type == 'Pad'"))
+(rule "JLCPCB: PTH hole to inner-layer copper"
+  (layer inner)
+  (constraint hole_clearance (min 0.3mm))
   (condition "A.Type == 'Pad'"))
 (rule "JLCPCB: pad hole to pad hole"
   (constraint hole_to_hole (min 0.45mm))
   (condition "A.Type == 'Pad' && B.Type == 'Pad'"))
 """
-# 1.6 mm FR-4 with 2 oz (70 um) outer copper, as the LMR38020 datasheet asks
-# (SNVSC40E 9.5.1). The API can't reach the stackup, so it goes into the file.
-STACKUP = """		(stackup
-			(layer "F.SilkS" (type "Top Silk Screen"))
-			(layer "F.Paste" (type "Top Solder Paste"))
-			(layer "F.Mask" (type "Top Solder Mask") (thickness 0.01))
-			(layer "F.Cu" (type "copper") (thickness 0.07))
-			(layer "dielectric 1" (type "core") (thickness 1.44) (material "FR4") (epsilon_r 4.5) (loss_tangent 0.02))
-			(layer "B.Cu" (type "copper") (thickness 0.07))
-			(layer "B.Mask" (type "Bottom Solder Mask") (thickness 0.01))
-			(layer "B.Paste" (type "Bottom Solder Paste"))
-			(layer "B.SilkS" (type "Bottom Silk Screen"))
-			(copper_finish "HAL lead-free")
-			(dielectric_constraints no)
-		)
+# 1.6 mm, 4 layers: signal / GND / GND / signal, 1 oz (35 um) outer and
+# 0.5 oz inner copper, leaded HASL. Dielectric thicknesses are nominal (7628
+# prepreg either side of a core), close to JLCPCB's standard 4-layer build;
+# nothing here depends on them. The API can't reach the stackup, so it goes
+# into the file.
+STACKUP = """\t\t(stackup
+\t\t\t(layer "F.SilkS" (type "Top Silk Screen"))
+\t\t\t(layer "F.Paste" (type "Top Solder Paste"))
+\t\t\t(layer "F.Mask" (type "Top Solder Mask") (thickness 0.01))
+\t\t\t(layer "F.Cu" (type "copper") (thickness 0.035))
+\t\t\t(layer "dielectric 1" (type "prepreg") (thickness 0.21) (material "FR4") (epsilon_r 4.4) (loss_tangent 0.02))
+\t\t\t(layer "In1.Cu" (type "copper") (thickness 0.0175))
+\t\t\t(layer "dielectric 2" (type "core") (thickness 1.065) (material "FR4") (epsilon_r 4.6) (loss_tangent 0.02))
+\t\t\t(layer "In2.Cu" (type "copper") (thickness 0.0175))
+\t\t\t(layer "dielectric 3" (type "prepreg") (thickness 0.21) (material "FR4") (epsilon_r 4.4) (loss_tangent 0.02))
+\t\t\t(layer "B.Cu" (type "copper") (thickness 0.035))
+\t\t\t(layer "B.Mask" (type "Bottom Solder Mask") (thickness 0.01))
+\t\t\t(layer "B.Paste" (type "Bottom Solder Paste"))
+\t\t\t(layer "B.SilkS" (type "Bottom Silk Screen"))
+\t\t\t(copper_finish "HAL SnPb")
+\t\t\t(dielectric_constraints no)
+\t\t)
 """
 
 

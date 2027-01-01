@@ -23,22 +23,26 @@ Edit the script, not the files here, then regenerate and check:
 - **Schematic** (`hl2host.kicad_sch`, A3, one sheet): every part with a
   net label on each connected pin and a no-connect flag on the rest, no
   drawn wires between parts. ERC: 0 violations.
-- **Board** (`hl2host.kicad_pcb`, 100 x 100 mm, 2 layers): footprints placed
-  per the placement page, linked to their symbols (Update PCB from Schematic
-  finds no changes), ground pours on both sides, a rule area over the WiFi
-  antenna, module outlines on Dwgs.User. DRC: schematic parity clean, no
-  unrouted or copper errors; silkscreen overlaps and three starved thermals
-  (ground pins of J1, J2 and J4, where routed tracks crowd the spokes) left.
+- **Board** (`hl2host.kicad_pcb`, 100 x 100 mm, 4 layers: signal / GND /
+  GND / signal): footprints placed per the placement page, linked to their
+  symbols (Update PCB from Schematic finds no changes), solid ground planes
+  on both inner layers (87% of the board: all but the antenna keepout, the
+  edge margin and hole clearances), ground pours on the outer layers, a rule
+  area over the WiFi antenna on all four layers, module outlines on Dwgs.User. DRC: schematic parity clean, no
+  unrouted or copper errors; silkscreen overlaps and four starved thermals
+  left (outer-pour spokes on ground pins of J4, J6, J7 and J11, crowded by
+  routed tracks; those pins also join both inner planes, so they are
+  grounded anyway).
 - **Buck regulator** (U5 with L1, C6, C12, C9, R5, R6, R8, R9, C10, L3, C2,
   C13, C14, R3, R4): laid out pad by pad around U5 by `kicad_gen.py`
   (`BUCK_AT`, `BUCK_PADS`), with its critical copper drawn there and locked
   before routing (`BUCK_TRACKS`, `BUCK_VIAS`): the input loop (C9, then
-  C6/C12, against VIN and GND), the switch node (SW to C10 and L3, 4.2 mm),
-  the boot cap (1.9 mm, no vias), the feedback divider at FB on the side
+  C6/C12, against VIN and GND), the switch node (SW to C10 and L3, 4.5 mm),
+  the boot cap (2.2 mm, no vias), the feedback divider at FB on the side
   away from L3, sensing 5 V at the output caps, RT, and EN on the top layer
   between the input caps' pads. Its ground pads join the pours solidly, with
-  stitching vias by the caps, and a bottom-layer rule area (`BUCK_PLANE`)
-  keeps routed tracks out of the plane under it. In pcbnew it is the
+  stitching vias by the caps into the inner planes, and a bottom-layer rule
+  area (`BUCK_PLANE`) keeps routed tracks off the far side of it. In pcbnew it is the
   group "Buck regulator": click any part of it to move the whole block.
   `BUCK_AT` moves it in the script; `pcb_placement.py`'s boxes for these
   parts are their courtyards and must be moved with it. See
@@ -49,30 +53,37 @@ Edit the script, not the files here, then regenerate and check:
   not a layout to build. Net classes from
   `kicad_gen.py`: Power 0.6 mm (13.8 V input, buck input and switch node,
   5 V), Supply 0.5 mm (GND, 3.3 V), signals 0.25 mm. Freerouting narrows a
-  net to 0.15 mm when it cannot fit ("necked retry"); `kicad_route.py`
-  lists any net it narrowed below its class width (I2C_SCL in this run; the
-  buck's locked 0.25 mm feedback-sense tracks on +5V are deliberate and not
-  listed).
-- **Design rules**: JLCPCB's published limits for a 2-layer FR-4 board with
-  2 oz outer copper (`JLC` and `JLC_DRU` in `kicad_gen.py`). The board-wide
+  net when it cannot fit ("necked retry"); `kicad_route.py` lists any net it
+  narrowed below its class width (none in this run; the buck's locked 0.25 mm feedback-sense tracks on +5V are
+  deliberate and not listed). Freerouting routes on layers KiCad exports as
+  power planes, so `kicad_route.py` strips the inner layers from the file it
+  hands over: the router sees a two-layer board with through vias. The
+  script turns those vias back into through vias after the import (they
+  come back typed "blind"), and stops if any track lands on an inner layer.
+- **Design rules**: JLCPCB's published limits for a 4-layer FR-4 board with
+  1 oz outer and 0.5 oz inner copper (`JLC` and `JLC_DRU` in `kicad_gen.py`). The board-wide
   minimums are in the project file, and the ones that differ for component
   holes are in `hl2host.kicad_dru`:
 
   | Rule | Minimum | Note |
   |---|---|---|
-  | Track width, gap | 0.16 mm | 2 oz (1 oz would allow 0.10) |
+  | Track width, gap | 0.10 mm | the smallest without a surcharge |
   | Via hole / via pad | 0.2 / 0.45 mm | the smallest that costs nothing extra |
   | Via annular ring | 0.075 mm | via pad at least 0.15 mm over the hole |
-  | PTH annular ring | 0.254 mm | 2 oz (custom rule) |
+  | PTH annular ring | 0.2 mm | custom rule |
   | Via hole to hole | 0.2 mm | pad holes 0.45 mm (custom rule) |
-  | Hole to copper | 0.2 mm | component holes 0.28 mm (custom rule) |
+  | Hole to copper | 0.2 mm | component holes 0.28 mm, 0.3 mm on inner layers (custom rules) |
   | Copper to board edge | 0.5 mm | JLCPCB: 0.2, plus 0.2 routing tolerance |
   | Silkscreen text | 1.0 mm high, 0.15 mm lines | |
 
   The net classes stay well above these limits (0.25 mm signals, 0.2 mm
-  gaps). The stackup is 1.6 mm FR-4 with 70 µm (2 oz) copper on both sides,
-  as the LMR38020 datasheet recommends. Copper weight is chosen on the order
-  form, not read from the files: select 2 oz there.
+  gaps). The stackup is 1.6 mm FR-4, 4 layers, 35 µm (1 oz) outer and
+  17.5 µm (0.5 oz) inner copper, leaded HASL; the dielectric thicknesses are
+  nominal. Layer count, copper weight and finish are chosen on the order
+  form, not read from the files. JLCPCB quoted (2026-12-31, 5 boards,
+  100 x 100 mm, before shipping): 2 layers 1 oz $2.00, 2 layers 2 oz $38.40,
+  4 layers 1 oz $8.00, 4 layers 2 oz $44.40; lead-free HASL adds $5.30 on
+  4 layers. The 2-layer, 2 oz version is kept on branch `kicad-trial-2layer`.
 - **Gerbers** (`gerbers/`): copper, mask, silkscreen, paste, outline and
   drill, from `kicad-cli pcb export gerbers` / `export drill`.
 - **Library**: `hl2host.kicad_sym` holds LMR38020F (KiCad has no symbol for
@@ -93,9 +104,17 @@ script passes `--usage_and_diagnostic_data.disable_analytics=true`.
 - Module pin orders. The audio board is PJRC's Rev D (Teensy 4.x). Its
   signal pins match PJRC's table (TX 7, RX 8, SDA 18, SCL 19, LRCLK 20,
   BCLK 21, MCLK 23), but the header rows' physical positions and its 3.3 V
-  and GND pins follow the Teensy 4.0 outline and aren't confirmed. The
-  W5500 module's 2x5 header and the GC9A01 display's 7 pins are guesses at
-  the common parts.
+  and GND pins follow the Teensy 4.0 outline and aren't confirmed.
+- W5500 connector (J15): confirmed against the module (DIYables-style). The
+  module numbers its 2x5 header by column (1-5: NC, INT, RST, GND, 5V; 6-10:
+  SCLK, SCS, MOSI, MISO, 3.3V); J15 numbers across the rows, so the netlist
+  matches by position, both headers seen from the top, wired pin for pin.
+  A 2x5 ribbon cable swaps the columns, so use jumper wires, or check the
+  orientation first. The module runs from 3.3 V; its 5V pin is left open.
+- Display connectors (J1, J2): confirmed against the modules. Their header
+  reads RST, CS, DC, SDA, SCL, GND, VCC left to right with the display face
+  up, so J1/J2 pin 1 (VCC) goes to the module's right-most pin through a
+  straight-through cable.
 - References that differ from the other pages: the module headers are
   J11/J12 (dev board), J13/J14 (audio board), J15 (W5500); the second
   4.7 uF is C12; the 22 uF caps are C2, C13, C14.
