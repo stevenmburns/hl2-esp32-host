@@ -90,9 +90,12 @@ script passes `--usage_and_diagnostic_data.disable_analytics=true`.
 
 ## Not checked, and must be before ordering
 
-- Module pin orders: the Teensy audio board rows (Teensy 4 layout assumed),
-  the W5500 module's 2x5 header and the GC9A01 display's 7 pins are
-  guesses at the common parts.
+- Module pin orders. The audio board is PJRC's Rev D (Teensy 4.x). Its
+  signal pins match PJRC's table (TX 7, RX 8, SDA 18, SCL 19, LRCLK 20,
+  BCLK 21, MCLK 23), but the header rows' physical positions and its 3.3 V
+  and GND pins follow the Teensy 4.0 outline and aren't confirmed. The
+  W5500 module's 2x5 header and the GC9A01 display's 7 pins are guesses at
+  the common parts.
 - References that differ from the other pages: the module headers are
   J11/J12 (dev board), J13/J14 (audio board), J15 (W5500); the second
   4.7 uF is C12; the 22 uF caps are C2, C13, C14.
