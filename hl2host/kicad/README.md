@@ -27,8 +27,8 @@ Edit the script, not the files here, then regenerate and check:
   per the placement page, linked to their symbols (Update PCB from Schematic
   finds no changes), ground pours on both sides, a rule area over the WiFi
   antenna, module outlines on Dwgs.User. DRC: schematic parity clean, no
-  unrouted or copper errors; silkscreen overlaps and one starved thermal
-  (J4 pin 1, an encoder ground) left.
+  unrouted or copper errors; silkscreen overlaps and three starved thermals
+  (ground pins of J1, J2 and J4, where routed tracks crowd the spokes) left.
 - **Buck regulator** (U5 with L1, C6, C12, C9, R5, R6, R8, R9, C10, L3, C2,
   C13, C14, R3, R4): laid out pad by pad around U5 by `kicad_gen.py`
   (`BUCK_AT`, `BUCK_PADS`), with its critical copper drawn there and locked
@@ -50,12 +50,14 @@ Edit the script, not the files here, then regenerate and check:
   `kicad_gen.py`: Power 0.6 mm (13.8 V input, buck input and switch node,
   5 V), Supply 0.5 mm (GND, 3.3 V), signals 0.25 mm. Freerouting narrows a
   net to 0.15 mm when it cannot fit ("necked retry"); `kicad_route.py`
-  lists any net it narrowed below its class width (none in this run; the
-  buck's locked 0.25 mm feedback-sense tracks on +5V are deliberate).
+  lists any net it narrowed below its class width (I2C_SCL in this run; the
+  buck's locked 0.25 mm feedback-sense tracks on +5V are deliberate and not
+  listed).
 - **Gerbers** (`gerbers/`): copper, mask, silkscreen, paste, outline and
   drill, from `kicad-cli pcb export gerbers` / `export drill`.
 - **Library**: `hl2host.kicad_sym` holds LMR38020F (KiCad has no symbol for
-  it); footprint TI_SO-PowerPAD-8 with thermal vias. The project's own
+  it); footprint TI_SO-PowerPAD-8, with the datasheet's 4 x 3 thermal-via
+  array drawn by `kicad_gen.py`. The project's own
   `sym-lib-table` and `fp-lib-table` list the KiCad libraries used, so it
   opens and checks before the global tables are set up.
 - `renders/`: top, bottom and 3D views (`kicad-cli pcb render`), both

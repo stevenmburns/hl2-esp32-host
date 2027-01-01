@@ -4051,7 +4051,7 @@
 					)
 				)
 			)
-			(property "Footprint" "Package_SO:TI_SO-PowerPAD-8_ThermalVias"
+			(property "Footprint" "Package_SO:TI_SO-PowerPAD-8"
 				(at 0 -15.24 0)
 				(effects
 					(font
@@ -5899,7 +5899,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Package_SO:TI_SO-PowerPAD-8_ThermalVias"
+		(property "Footprint" "Package_SO:TI_SO-PowerPAD-8"
 			(at 200.66 33.02 0)
 			(effects
 				(font

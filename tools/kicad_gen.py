@@ -156,7 +156,7 @@ def write_custom_lib():
             pin("passive", 1.27, -10.16, 90, "EP", "9")]
     sym = ["symbol", q("LMR38020F"), ["exclude_from_sim", "no"], ["in_bom", "yes"], ["on_board", "yes"],
            prop("Reference", "U", 8.89), prop("Value", "LMR38020F", -12.7),
-           prop("Footprint", "Package_SO:TI_SO-PowerPAD-8_ThermalVias", -15.24, True),
+           prop("Footprint", "Package_SO:TI_SO-PowerPAD-8", -15.24, True),
            prop("Datasheet", "https://www.ti.com/lit/ds/symlink/lmr38020.pdf", -17.78, True),
            prop("Description", "80 V 2 A synchronous buck, forced PWM, RT/SYNC pin", -20.32, True),
            body, pins]
@@ -304,7 +304,7 @@ def netlist():
         place=("buck",))  # 0805: EN runs between its pads
     add("R5", "Device:R", "100k", R0603, {"1": "VBUCK_IN", "2": "BUCK_EN"}, pw, place=("buck",))
     add("R6", "Device:R", "17k4", R0603, {"1": "BUCK_EN", "2": "GND"}, pw, place=("buck",))
-    add("U5", NAME + ":LMR38020F", "LMR38020FDDAR", "Package_SO:TI_SO-PowerPAD-8_ThermalVias",
+    add("U5", NAME + ":LMR38020F", "LMR38020FDDAR", "Package_SO:TI_SO-PowerPAD-8",  # thermal vias: BUCK_VIAS
         {"1": "GND", "2": "BUCK_EN", "3": "VBUCK_IN", "4": "BUCK_RT", "5": "BUCK_FB", "7": "BUCK_BOOT",
          "8": "BUCK_SW", "9": "GND"}, pw, place=("buck",))
     add("R8", "Device:R", "52k3", R0603, {"1": "BUCK_RT", "2": "GND"}, pw, place=("buck",))
@@ -460,17 +460,17 @@ OX, OY = 50.0, 50.0  # board's top-left corner on the KiCad page
 # boxes for these parts are their courtyards and follow it by hand.
 BUCK_AT = (35.5, 9.0)
 BUCK_PADS = {  # ref: where its pad 1 and pad 2 centres go (U5: pads 1 and 8)
-    "U5": ((-2.7, -1.905), (2.7, -1.905)),
-    "C9": ((-4.85, 0.315), (-4.85, -1.585)),  # 100n hard against VIN (pin 3) and GND (pin 1)
-    "C6": ((-7.1, 0.84), (-7.1, -2.11)),
-    "C12": ((-9.5, 0.84), (-9.5, -2.11)),
+    "U5": ((-2.78, -1.905), (2.78, -1.905)),
+    "C9": ((-5.1, 0.315), (-5.1, -1.585)),  # 100n hard against VIN (pin 3) and GND (pin 1)
+    "C6": ((-7.35, 0.84), (-7.35, -2.11)),
+    "C12": ((-9.75, 0.84), (-9.75, -2.11)),
     "L1": ((-6.5, 6.2), (-6.5, 3.4)),  # input filter, feeding the caps from below
-    "R5": ((-11.6, 1.015), (-11.6, -0.635)),  # EN divider on the input rail, beyond C12
-    "R6": ((-13.3, -0.635), (-13.3, -2.285)),
+    "R5": ((-11.85, 1.015), (-11.85, -0.635)),  # EN divider on the input rail, beyond C12
+    "R6": ((-13.55, -0.635), (-13.55, -2.285)),
     "R8": ((-2.825, 3.7), (-1.175, 3.7)),  # RT under pin 4
     "R9": ((-1.175, 5.4), (-2.825, 5.4)),
-    "C10": ((4.6, -0.495), (4.6, -2.045)),  # BOOT, SW
-    "L3": ((6.925, -1.905), (11.075, -1.905)),  # pad 1 in line with SW
+    "C10": ((4.85, -0.495), (4.85, -2.045)),  # BOOT, SW
+    "L3": ((7.175, -1.905), (11.325, -1.905)),  # pad 1 in line with SW
     "C2": ((7.0, 2.325), (7.0, 5.275)),
     "C13": ((9.4, 2.325), (9.4, 5.275)),
     "C14": ((11.8, 2.325), (11.8, 5.275)),
@@ -478,31 +478,37 @@ BUCK_PADS = {  # ref: where its pad 1 and pad 2 centres go (U5: pads 1 and 8)
     "R3": ((3.125, 5.4), (1.475, 5.4)),
 }
 BUCK_TRACKS = [  # (net, width, points), all on F.Cu
-    ("VBUCK_IN", 0.6, [(-9.5, 0.84), (-7.1, 0.84), (-4.85, 0.315), (-2.7, 0.635)]),
-    ("VBUCK_IN", 0.6, [(-6.5, 3.4), (-7.1, 0.84)]),
-    ("VBUCK_IN", 0.25, [(-9.5, 0.84), (-11.6, 1.015)]),  # R5's DC tap
-    ("GND", 0.6, [(-9.5, -2.11), (-7.1, -2.11), (-4.85, -1.585), (-2.7, -1.905)]),
-    ("GND", 0.6, [(-9.5, -2.11), (-9.5, -3.6)]),
-    ("GND", 0.6, [(-7.1, -2.11), (-7.1, -3.6)]),
-    ("GND", 0.25, [(-13.3, -2.285), (-13.3, -3.5)]),
+    ("VBUCK_IN", 0.6, [(-9.75, 0.84), (-7.35, 0.84), (-5.1, 0.315), (-2.7, 0.635)]),
+    ("VBUCK_IN", 0.6, [(-6.5, 3.4), (-7.35, 0.84)]),
+    ("VBUCK_IN", 0.25, [(-9.75, 0.84), (-11.85, 1.015)]),  # R5's DC tap
+    ("GND", 0.6, [(-9.75, -2.11), (-7.35, -2.11), (-5.1, -1.585), (-2.7, -1.905)]),
+    ("GND", 0.6, [(-9.75, -2.11), (-9.75, -3.6)]),
+    ("GND", 0.6, [(-7.35, -2.11), (-7.35, -3.6)]),
+    ("GND", 0.25, [(-13.55, -2.285), (-13.55, -3.5)]),
+    ("GND", 0.6, [(-5.1, -1.585), (-5.1, -2.9)]),  # C9 to its via
     # EN leaves pin 2 between the input-loop tracks, under C9, C6 and C12
     # (between their pads) to R5/R6: top layer, no via
-    ("BUCK_EN", 0.2, [(-2.7, -0.635), (-11.6, -0.635), (-13.3, -0.635)]),
-    ("BUCK_SW", 0.6, [(2.7, -1.905), (4.6, -2.045)]),
-    ("BUCK_SW", 1.0, [(4.6, -2.045), (6.925, -1.905)]),
-    ("BUCK_BOOT", 0.4, [(2.7, -0.635), (4.6, -0.495)]),
-    ("+5V", 0.8, [(11.075, -1.905), (11.8, 2.325), (9.4, 2.325), (7.0, 2.325)]),
+    ("BUCK_EN", 0.2, [(-2.7, -0.635), (-11.85, -0.635), (-13.55, -0.635)]),
+    ("BUCK_SW", 0.6, [(2.7, -1.905), (4.85, -2.045)]),
+    ("BUCK_SW", 1.0, [(4.85, -2.045), (7.175, -1.905)]),
+    ("BUCK_BOOT", 0.6, [(2.7, -0.635), (4.85, -0.495)]),
+    ("+5V", 0.8, [(11.325, -1.905), (11.8, 2.325), (9.4, 2.325), (7.0, 2.325)]),
     ("+5V", 0.25, [(3.125, 5.4), (4.9, 5.4), (4.9, 2.325), (7.0, 2.325)]),  # FB sense from the output caps
     ("BUCK_FB", 0.25, [(2.7, 1.905), (1.475, 3.7), (1.475, 5.4)]),
     ("BUCK_RT", 0.25, [(-2.7, 1.905), (-2.825, 3.7), (-2.825, 5.4)]),
 ] + [("GND", 0.6, [(x, 5.275), (x, 6.6)]) for x in (7.0, 9.4, 11.8)]
-BUCK_VIAS = [  # (net, x, y, diameter, drill): GND stitching by the caps
-    ("GND", -9.5, -3.6, 0.7, 0.35), ("GND", -7.1, -3.6, 0.7, 0.35), ("GND", -13.3, -3.5, 0.7, 0.35),
+BUCK_VIAS = [  # (net, x, y, diameter, drill): GND stitching by the caps, then the thermal pad's
+    ("GND", -9.75, -3.6, 0.7, 0.35), ("GND", -7.35, -3.6, 0.7, 0.35), ("GND", -13.55, -3.5, 0.7, 0.35),
+    ("GND", -5.1, -2.9, 0.7, 0.35),
     ("GND", 7.0, 6.6, 0.7, 0.35), ("GND", 9.4, 6.6, 0.7, 0.35), ("GND", 11.8, 6.6, 0.7, 0.35),
 ]
+# The thermal pad: TI (SNVSC40E, 9.5.1.1) asks for at least a 4 x 3 array of
+# 10-mil vias spread evenly under it. Pad 2.41 x 3.1 mm: 3 x 4 at 0.8 mm,
+# 0.3 mm drills (the board's minimum hole; more copper, not less).
+BUCK_VIAS += [("GND", x, y, 0.6, 0.3) for x in (-0.8, 0.0, 0.8) for y in (-1.2, -0.4, 0.4, 1.2)]
 # Bottom-layer rule area over the block: no tracks (vias and the ground pour
 # only), so the plane under the regulator stays whole.
-BUCK_PLANE = ((-14.4, -5.4), (13.2, 7.3))
+BUCK_PLANE = ((-14.7, -5.4), (13.2, 7.3))
 
 
 def buck_copper(pn, b, net, mm):

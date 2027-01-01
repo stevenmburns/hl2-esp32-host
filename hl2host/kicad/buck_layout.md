@@ -4,12 +4,12 @@ U5 (TI LMR38020F) turns the 13.8 V input into 5 V. This page compares the
 recommended layout for this kind of buck with what `tools/kicad_gen.py`
 draws on the trial board.
 
-**Reference:** TI's LMR38020 datasheet (literature number SNVSC40), section
-*Layout*, which has the layout guidelines and an example layout figure:
-<https://www.ti.com/lit/ds/symlink/lmr38020.pdf>. TI's figure isn't copied
-here. The sketch below is my own drawing of the arrangement those
-guidelines describe. This layout hasn't yet been checked against TI's
-figure; do that before ordering a board.
+**Reference:** TI's LMR38020 datasheet, SNVSC40E (September 2023):
+<https://www.ti.com/lit/ds/symlink/lmr38020.pdf>. Section 9.5.1 gives the
+layout guidelines, 9.5.1.1 the ground and thermal rules, and Figure 9-16
+an example layout for this package. TI's figure isn't copied here; the
+sketch below is my own drawing of the same arrangement. The board is checked
+rule by rule against the datasheet [below](#checked-against-the-datasheet).
 
 ## Recommended arrangement
 
@@ -52,18 +52,59 @@ block is the group "Buck regulator".
 
 | Guideline | On the board | Measured | Before (autoplaced) |
 |---|---|---|---|
-| Input loop | C9 (100 nF, 0805) beside pins 1 and 3, C6 and C12 (4.7 µF) right behind it; 0.6 mm tracks | C9's pads about 2.2 mm (centre to centre) from VIN and GND | C9 4.6 mm away; C6 and C12 10–13 mm away |
-| Switch node | Straight line SW → C10 → L3 pad 1 | 4.2 mm, no vias | 16.4 mm |
-| Boot cap | C10 across pins 7 and 8 | 1.9 mm, no vias | 11.4 mm, 2 vias |
+| Input loop | C9 (100 nF, 0805) beside pins 1 and 3, C6 and C12 (4.7 µF) right behind it; 0.6 mm tracks | 0.64 mm of track between C9's pads and the ends of the VIN and GND pins | C9 4.6 mm away; C6 and C12 10–13 mm away |
+| Switch node | Straight line SW → C10 → L3 pad 1 | 4.5 mm, no vias | 16.4 mm |
+| Boot cap | C10 across pins 7 and 8, 0.6 mm tracks | 2.2 mm, no vias | 11.4 mm, 2 vias |
 | Feedback | R3/R4 under pin 5, on the side away from L3; 5 V sensed at C2 | FB 3.9 mm, no vias | 18.8 mm, 2 vias |
 | Output caps | C2, C13, C14 under L3, on a 0.8 mm rail from L3 pad 2 | | about 13 mm from U5 |
-| Ground | A bottom-layer rule area over the block bans tracks (vias and the pour only), so the plane under it stays whole. Cap and U5 ground pads join the pours solidly; 6 stitching vias; U5's thermal-via footprint | no bottom-layer tracks under the block | thermal spokes; tracks across the bottom plane |
+| Ground | A bottom-layer rule area over the block bans tracks (vias and the pour only), so the plane under it stays whole. Cap and U5 ground pads join the pours solidly; 7 stitching vias by the caps; 12 thermal vias under U5's pad | no bottom-layer tracks under the block | thermal spokes; tracks across the bottom plane; 8 thermal vias |
 | RT | R8 (and R9 for sync) under pin 4 | 3.5 mm, no vias | 15.2 mm, 2 vias |
-| EN | R5/R6 at the far end of the input rail, beyond C12. EN leaves pin 2 between the input-loop tracks and runs under C9, C6 and C12, between their pads (why C9 is an 0805: its 0.9 mm pad gap fits a 0.2 mm track) | 10.6 mm, top layer, no vias | 7.7 mm |
-| VBUCK_IN | The 0.6 mm input rail, plus a 0.25 mm DC tap to R5 (0.1 mA, so its length hardly matters) | 11.6 mm in all, no vias | 22.6 mm, 2 vias |
+| EN | R5/R6 at the far end of the input rail, beyond C12. EN leaves pin 2 between the input-loop tracks and runs under C9, C6 and C12, between their pads (why C9 is an 0805: its 0.9 mm pad gap fits a 0.2 mm track) | 10.8 mm, top layer, no vias | 7.7 mm |
+| VBUCK_IN | The 0.6 mm input rail, plus a 0.25 mm DC tap to R5 (0.1 mA, so its length hardly matters) | 11.9 mm in all, no vias | 22.6 mm, 2 vias |
+
+## Checked against the datasheet
+
+Each rule in SNVSC40E, paraphrased, with what the board does. ✅ met, ⚠️ met
+as far as two layers allow, ❌ not met.
+
+| Datasheet rule | Where | Board | |
+|---|---|---|---|
+| Input caps as close as possible to VIN and GND (adjacent pins 3 and 1); keep that loop small, with short, wide traces | 9.5.1, pin table | C9 0.64 mm from the pins' ends, C6 and C12 behind it, 0.6 mm tracks | ✅ |
+| Vias around the input caps into the VIN and GND planes | 9.5.1 | GND vias at C9, C6, C12 and R6; there's no VIN plane on two layers | ⚠️ |
+| 100 nF boot cap close to the device, with short, wide traces to BOOT and SW | 9.5.1, pin table | 100 nF C10, 2.2 mm, 0.6 mm tracks | ✅ |
+| Feedback divider close to FB, with short FB and GND connections; the VOUT connection can be longer but must stay clear of SW | 9.5.1 | R3/R4 under pin 5, on the far side from SW; the sense track comes from C2 and runs away from L3 | ✅ |
+| At least one solid ground plane on an inner layer | 9.5.1, 9.5.1.1 | Two layers: the bottom is the plane, kept free of tracks under the block | ⚠️ |
+| Thermal pad soldered to the ground plane | 9.5.1, pin table | 12 vias from the pad to the bottom plane | ✅ |
+| Wide, direct paths for VIN, VOUT and GND | 9.5.1 | VIN 0.6 mm, VOUT 0.8 mm, GND pours | ✅ |
+| Enough copper for heat; 2 oz copper top and bottom, never under 1 oz | 9.5.1 | Pours on both sides; copper weight isn't set (a fab option) | ❌ open |
+| Small SW area, short and wide to the inductor | 9.5.1 | 4.5 mm, 0.6 then 1.0 mm | ✅ |
+| GND, VIN and SW traces on one side of the plane; sensitive routes on the other | 9.5.1.1 | All on top, above the bottom plane. On two layers the sensitive routes share the top | ⚠️ |
+| At least a 4 × 3 array of 10-mil thermal vias, evenly spread under the pad | 9.5.1.1 | 3 × 4 at 0.8 mm pitch, 0.3 mm drills (the board's minimum hole) | ✅ |
+| Four layers, 2/1/1/2 oz | 9.5.1.1 | Two layers | ❌ |
+| EN: may tie to VIN; never leave it floating | pin table | R5/R6 divider | ✅ |
+| RT/SYNC: never float it or short it to ground; 52.3 kΩ gives 500 kHz | 8.3.4, Table 8-1 | R8 52.3 kΩ. The firmware only drives GPIO48 as a clock or leaves it as an input, because held low it would act as a 1 kΩ RT | ✅ |
+| External clock: 300 kHz to 2.1 MHz; high at least 2.0 V, low at most 0.6 V; pulses over 50 ns. A high-impedance source drives the pin directly, with RT to ground | 8.3.4, electrical table | The firmware makes 400 kHz to 1 MHz. The 3.3 V clock through R9 (1 kΩ) reaches about 3.24 V at the pin | ✅ |
+| Part: the F version is forced PWM with no spread spectrum | 5 | LMR38020FDDAR | ✅ |
+| Don't use a snap-back (thyristor-type) TVS on the input | 9.4 | SMBJ18A, a clamping TVS | ✅ |
+| Don't let VIN fall below VOUT, or the output caps discharge through the device | 9.4 | D1 is in series with the input, so a shorted supply can't pull VBUCK_IN down through it | ✅ |
+
+**Compared with Figure 9-16:** TI's example uses the same arrangement:
+- input caps and a small high-frequency cap on the VIN/GND side;
+- the inductor off SW, with the boot cap beside BOOT and SW;
+- RT by pin 4 and the feedback divider by pin 5;
+- the VOUT sense brought back along its own route.
+
+It differs in three details:
+- TI takes EN out through a via; ours stays on top, between the caps' pads.
+- TI runs the VOUT sense on the bottom layer; ours is on top, because our bottom layer is the plane.
+- TI draws 6 thermal vias, against the text's minimum of 12; we follow the text.
 
 ## What is still wrong
 
+- **Two layers, and copper weight.** The datasheet wants four layers
+  (2/1/1/2 oz) and at least 1 oz, ideally 2 oz, outer copper. The board is
+  two layers, and its copper weight is left to the fab order. Four layers
+  would also move the sensitive signals to the other side of a plane.
 - **Stray ground tracks.** Freerouting routes ground too, since the pours are
   taken off while it runs, and it ran a few ground tracks through the block
   on top. One loops around L3, between its pads. They merge into the top
@@ -71,11 +112,10 @@ block is the group "Buck regulator".
 - **C9 is an 0805**, not the usual 0603 or 0402 for the high-frequency input
   cap, so that EN can run between its pads. Its inductance (ESL) is a
   little higher. C6 and C12 carry the bulk of the input current.
-- **Two layers.** A 4-layer board, with an unbroken ground plane on
-  layer 2, makes all of this easier. On two layers the bottom has to double
-  as the plane, which is why the block has a no-tracks rule area there.
-- **Not checked against TI's example layout**, and the regulator hasn't been
-  built.
+- **Heat not calculated.** The datasheet leaves the effective RθJA to the
+  board: copper area, vias, airflow. U5's temperature at the real load
+  hasn't been estimated or measured.
+- **Not built.** Nothing here has been tested on hardware.
 
 ## Moving or changing it
 
