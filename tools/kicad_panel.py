@@ -8,17 +8,16 @@ and design rules.
     /usr/bin/python3 -I tools/kicad_route.py --pcb hl2host/kicad/panel/hl2panel.kicad_pcb
 
 Layout, front view, top to bottom:
-  - two GC9A01 round displays (38 mm discs with a 7.5 mm header tab, 38 x
-    45.5 mm overall per AZ-Delivery's datasheet), tabs pointing outward so
-    the pair is only 38 mm tall. Their discs overhang the top edge by 4 mm:
-    the modules sit 11 mm up on their sockets, so only the sockets need to be
-    on the board. The firmware turns their image 90 degrees.
   - the 2.8 in 240x320 module (MSP2807 drawing: 50 x 86 mm PCB, 14-pin
     header 2.00 mm from its end, pin 1 8.49 mm from its side, M3 holes 44.00
     x 76.08 mm apart, 3.00 mm in) in landscape, its header on the left. Four
     M3 holes under its own let nylon standoffs (11 mm) take the push of the
     touchscreen.
-  - three EC11 encoders along the bottom edge: volume, tuning, menu.
+  - two GC9A01 round displays (38 mm discs with a 7.5 mm header tab, 38 x
+    45.5 mm overall per AZ-Delivery's datasheet), tabs pointing outward so
+    the pair is only 38 mm tall. The firmware turns their image 90 degrees.
+  - three EC11 encoders along the bottom edge, 40 mm apart: volume, tuning,
+    menu.
 J1 (the ribbon from the main board's J1, pin n to pin n), JP1 (the 2.8 in
 module's supply: 5 V, or 3.3 V for the prototype build with the module's J1
 closed) and JP2 (its backlight: 3.3 V, or GPIO19 for dimming) are on the back.
@@ -67,15 +66,18 @@ Part = kg.Part
 ROUND_R = 19.0                    # disc radius
 ROUND_TAB = 7.5                   # tab beyond the disc (45.5 - 38)
 ROUND_PINS_IN = ROUND_R + ROUND_TAB - 2.54  # disc centre to header row: estimated, measure
-ROUND_Y = 15.0                    # disc centres (top 4 mm over the edge)
+# 2.8 in module, landscape, across the top: x, y, w, h. 2 mm left of centre
+# so its standoff holes (11.92, 88) clear the corner holes; its screen, off
+# centre on the module, then sits almost centred (x 24.1 to 81.7).
+RECT = (5.0, 1.0, 86.0, 50.0)
+ROUND_Y = 72.0                    # disc centres: discs y 53 to 91, 2 mm under the 2.8 in module
 ROUND_X = (30.0, 70.0)            # 2 mm between the discs; tabs reach 3.5 and 96.5
-# 2.8 in module, landscape: x, y, w, h. Its active area sits 3.4 mm in from
-# its long edges, so its bottom is at y + 46.6: 82.1, which leaves 10.4 mm to
-# the encoder shafts (knobs up to 20 mm don't cover it).
-RECT = (7.0, 35.5, 86.0, 50.0)
 ENC_Y = 92.5                      # encoder shafts: lugs 0.9 mm in from the bottom edge
-ENC_X = (27.5, 50.0, 72.5)        # clear of the 2.8 in module's standoff holes
-HOLES = [(11.5, 3.5), (88.5, 3.5), (3.5, 96.5), (96.5, 96.5)]  # top two clear of the round sockets
+# 40 mm apart: the outer two sit beyond the discs and the middle one in the
+# gap between them, so knobs up to 24 mm cover no screen (the outer knob is
+# 28.6 mm from a disc centre, whose screen has a 16.2 mm radius).
+ENC_X = (10.0, 50.0, 90.0)
+HOLES = [(3.5, 3.5), (96.5, 3.5), (30.0, 96.5), (70.0, 96.5)]  # bottom two between the encoders
 
 
 def rect_pt(px, py):
@@ -186,12 +188,12 @@ def board(parts, root):
             kg.place_by_pads(pn, fp, "7", mm(hx, ROUND_Y - 3 * 2.54), mm(hx, ROUND_Y + 3 * 2.54))
         elif kind == "J4":
             kg.place_by_pads(pn, fp, "14", mm(*RECT_PIN1), mm(*RECT_PIN14))
-        elif kind == "J1":  # on the back, across the middle, under the 2.8 in module
+        elif kind == "J1":  # on the back, under the 2.8 in module
             fp.Flip(fp.GetPosition(), pn.FLIP_DIRECTION_LEFT_RIGHT)
-            kg.place_by_pads(pn, fp, "25", mm(50.0 - 6 * 2.54, 61.0), mm(50.0 + 6 * 2.54, 61.0))
+            kg.place_by_pads(pn, fp, "25", mm(50.0 - 6 * 2.54, 20.0), mm(50.0 + 6 * 2.54, 20.0))
         elif kind in ("JP1", "JP2"):
             fp.Flip(fp.GetPosition(), pn.FLIP_DIRECTION_LEFT_RIGHT)
-            jy = 71.0 if kind == "JP1" else 78.5
+            jy = 30.0 if kind == "JP1" else 37.5
             kg.place_by_pads(pn, fp, "3", mm(47.46, jy), mm(52.54, jy))
 
     # outline
@@ -245,8 +247,8 @@ def board(parts, root):
     for ex in ENC_X:
         draw(pn.SHAPE_T_CIRCLE, (ex, ENC_Y), 3.5)  # M7 bushing
     # what the user needs to see on the board itself
-    text("VCC: 5V | 3V3 (module J1 closed)", (50.0, 73.6), pn.B_SilkS, 1.0)
-    text("LED: 3V3 | GPIO19", (50.0, 81.1), pn.B_SilkS, 1.0)
+    text("VCC: 5V | 3V3 (module J1 closed)", (50.0, 32.6), pn.B_SilkS, 1.0)
+    text("LED: 3V3 | GPIO19", (50.0, 40.1), pn.B_SilkS, 1.0)
     for ex, name in zip(ENC_X, ("VOL", "TUNE", "MENU")):
         text(name, (ex, ENC_Y - 8.4), pn.F_SilkS, 1.0)
 
@@ -326,7 +328,7 @@ def bom(parts):
 
 def front_svg():
     """renders/panel_front.svg: the front as you will see it, drawn from the
-    numbers above (board, module outlines, active areas, 20 mm knobs)."""
+    numbers above (board, module outlines, active areas, 24 mm knobs)."""
     k = 6  # px per mm
     o = 30  # margin, px (the round discs overhang the top edge by 4 mm)
     X = lambda v: o + v * k  # noqa: E731
@@ -345,7 +347,7 @@ def front_svg():
     bx, by = rect_pt(46.6, 9.3)
     e.append('<rect x="%g" y="%g" width="%g" height="%g" fill="#111"/>' % (X(min(ax, bx)), X(min(ay, by)), abs(bx - ax) * k, abs(by - ay) * k))
     for ex, name in zip(ENC_X, ("Volume", "Tuning", "Menu")):
-        e.append('<circle cx="%g" cy="%g" r="%g" fill="#444" stroke="#999"/>' % (X(ex), X(ENC_Y), 10 * k))
+        e.append('<circle cx="%g" cy="%g" r="%g" fill="#444" stroke="#999"/>' % (X(ex), X(ENC_Y), 12 * k))
         e.append('<text x="%g" y="%g" fill="#fff" font-size="13" text-anchor="middle" font-family="sans-serif">%s</text>' % (X(ex), X(ENC_Y) + 4, name))
     W = 100 * k + 2 * o
     svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" width="%d" height="%d">'

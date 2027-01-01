@@ -14,26 +14,27 @@ knobs drawn in: `renders/panel_front.svg`.
 
 ## Layout (front, top to bottom)
 
-- **Two GC9A01 round displays** (J2, J3, 1x7 sockets), tabs pointing
-  outward so the pair is 38 mm tall. The discs overhang the top edge by
-  4 mm: the modules sit 11 mm up on their sockets, so only the sockets need
-  to be on the board; the front panel covers the rest. The firmware turns
-  their image 90 degrees (left one clockwise, right one anticlockwise).
-  Size from AZ-Delivery's datasheet (38 x 45.5 mm, active area 32.4 mm).
-  **The header's position on the tab is estimated** (one pitch in from the
-  tab's edge): measure a module before ordering. It moves the discs, not
-  the wiring.
-- **2.8 in 240x320 display with touch** (J4, 1x14 socket), landscape with
-  its header on the left, from LCDwiki's MSP2807 drawing (50 x 86 mm). Its
-  screen is off-centre on its module (19 mm border at the header end, 9 mm
-  at the other), so it sits right of centre. Four M3 holes (H5-H8) under the
-  module's own take 11 mm nylon standoffs, so pressing the touchscreen does
-  not lever the socket.
-- **Three EC11 encoders** along the bottom edge, 22.5 mm apart: volume,
-  tuning, menu. Knobs up to 20 mm clear the screen. Buy 20 mm shafts: the
-  knobs have to reach past the displays (about 16 mm up) and the panel.
-- Mounting: M3 holes H1-H4 near the corners (the top two moved in to clear
-  the round sockets).
+- **2.8 in 240x320 display with touch** (J4, 1x14 socket), across the top in
+  landscape with its header on the left, from LCDwiki's MSP2807 drawing
+  (50 x 86 mm). Its screen is off centre on its module (19 mm border at the
+  header end, 9 mm at the other); with the module 2 mm left of centre the
+  screen sits almost centred. Four M3 holes (H5-H8) under the module's own
+  take 11 mm nylon standoffs, so pressing the touchscreen does not lever the
+  socket.
+- **Two GC9A01 round displays** (J2, J3, 1x7 sockets), 2 mm below it, tabs
+  pointing outward so the pair is 38 mm tall. The firmware turns their image
+  90 degrees (left one clockwise, right one anticlockwise). Size from
+  AZ-Delivery's datasheet (38 x 45.5 mm, active area 32.4 mm). **The
+  header's position on the tab is estimated** (one pitch in from the tab's
+  edge): measure a module before ordering. It moves the discs, not the
+  wiring.
+- **Three EC11 encoders** along the bottom edge, 40 mm apart: volume,
+  tuning, menu. The outer two sit beyond the round discs and the middle one
+  in the gap between them, so knobs up to 24 mm cover no screen (the outer
+  knobs then reach 2 mm past the board's sides). Buy 20 mm shafts: the knobs
+  have to reach past the displays (about 16 mm up) and the panel.
+- Mounting: M3 holes H1, H2 in the top corners, H3, H4 along the bottom
+  edge between the encoders.
 
 ## Back
 
@@ -61,6 +62,7 @@ knobs drawn in: `renders/panel_front.svg`.
 
 ## Checks
 
-ERC 0. DRC: 0 violations, schematic parity clean. Autorouted by
+ERC 0. DRC: schematic parity clean, nothing unconnected; one GND pad of
+J1 has an incomplete thermal to the top pour (it connects on the bottom). Autorouted by
 Freerouting; a 1 mm no-track strip inside the edge keeps tracks off it.
 Nothing has been built or tested.
