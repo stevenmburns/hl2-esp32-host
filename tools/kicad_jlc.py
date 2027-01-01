@@ -77,8 +77,8 @@ LCSC = {ref: (c, {**_B, **_E}[c]) for ref, c in _REFS.items()}
 # Rotation corrections, degrees counterclockwise (the CPL's sense), for parts
 # whose JLCPCB library footprint is drawn turned against KiCad's. Found in
 # JLCPCB's placement preview, 2026-12-31: U5 needed 90 degrees clockwise,
-# U6 180 degrees.
-ROT_FIX = {"U5": -90, "U6": 180}
+# U6 180 degrees, U3 and U4 90 degrees clockwise.
+ROT_FIX = {"U5": -90, "U6": 180, "U3": -90, "U4": -90}
 
 
 def placements():
