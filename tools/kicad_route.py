@@ -1,7 +1,10 @@
 #!/usr/bin/python3
 """Autoroute hl2host/kicad/hl2host.kicad_pcb with Freerouting, in place.
 
-    /usr/bin/python3 -I tools/kicad_route.py [--passes N]
+    /usr/bin/python3 -I tools/kicad_route.py [--passes N] [--pcb FILE]
+
+--pcb routes another board the same way (the front panel board:
+hl2host/kicad/panel/hl2panel.kicad_pcb); its project file sits beside it.
 
 Exports the board without its ground pours to Specctra DSN (the buck's
 locked tracks go with it, as wiring the router keeps), runs the
@@ -54,7 +57,8 @@ def apply_netclasses(b):
     ns.ClearAllCaches()
     b.SynchronizeNetsAndNetClasses(True)
     apply_netclasses.keep = keep
-    return {n: b.FindNet(n).GetNetClassName() for n in ("/BUCK_SW", "/GND", "/I2C_SDA")}
+    return {n: b.FindNet(n).GetNetClassName() for n in ("/BUCK_SW", "/GND", "/I2C_SDA", "/LCD_SCLK")
+            if b.FindNet(n)}
 
 
 def strip_inner_layers(dsn, names):
@@ -99,9 +103,13 @@ def key(t):
 
 
 def main():
+    global PCB, PRO
     ap = argparse.ArgumentParser()
     ap.add_argument("--passes", type=int, default=30)
+    ap.add_argument("--pcb", type=pathlib.Path, default=PCB)
     args = ap.parse_args()
+    PCB = args.pcb.resolve()
+    PRO = PCB.with_suffix(".kicad_pro")
     if not FR.is_file():
         sys.exit("Freerouting CLI not found at %s (set FREEROUTING)" % FR)
     with tempfile.TemporaryDirectory() as tmp:

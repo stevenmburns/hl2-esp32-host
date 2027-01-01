@@ -139,9 +139,9 @@ script passes `--usage_and_diagnostic_data.disable_analytics=true`.
   points down at this board, hangs fully off the left edge (the module
   overhangs by about 17 mm). Nothing on this board is under the module but
   J15 itself.
-- Front panel (J1): one 26-way ribbon (2x13 IDC, conductor n = pin n) to a
-  front panel board, not yet designed, carrying three displays and three
-  encoders. Pins: 1 +5V, 2 +3V3, 3 GND, 4 SCLK, 5 GND, 6 MOSI, 7 MISO, 8 DC,
+- Front panel (J1): one 26-way ribbon (2x13 IDC, conductor n = pin n) to
+  the front panel board (`panel/`, its own README), carrying three displays
+  and three encoders. Pins: 1 +5V, 2 +3V3, 3 GND, 4 SCLK, 5 GND, 6 MOSI, 7 MISO, 8 DC,
   9 RST, 10 CS1, 11 CS2, 12 CS3, 13 T_CS, 14 T_IRQ, 15 GND, 16-18 tuning
   A/B/switch, 19-21 volume, 22-24 menu, 25 spare (GPIO19), 26 GND.
   - Displays 1 and 2: GC9A01 round, 7-pin (VCC, GND, SCL, SDA, DC, CS, RST
@@ -158,7 +158,7 @@ script passes `--usage_and_diagnostic_data.disable_analytics=true`.
     the firmware's defaults. The menu firmware is not written yet: until it
     is, the third encoder changes band.
   - Prototype build: with the power section unfitted there is no +5V, so
-    the 2.8 in display needs its J1 closed and 3.3 V on VCC (a jumper on the
+    the 2.8 in display needs its J1 closed and 3.3 V on VCC (JP1 on the
     panel board).
 - References that differ from the other pages: the module headers are
   J11/J12 (dev board), J13/J14 (audio board), J15 (W5500); the second
