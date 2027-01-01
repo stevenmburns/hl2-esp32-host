@@ -1,6 +1,5 @@
 References,Qty,Part,Footprint,Mount,Full build,Prototype
-J1 J2,2,"JST XH B7B-XH-A, 7-way",JST_XH_B7B-XH-A_1x07_P2.50mm_Vertical,through-hole,yes,yes
-J4 J5 J6 J7,4,"JST XH B4B-XH-A, 4-way",JST_XH_B4B-XH-A_1x04_P2.50mm_Vertical,through-hole,yes,yes
+J1,1,"2x13 shrouded IDC box header, 2.54 mm, vertical",IDC-Header_2x13_P2.54mm_Vertical,through-hole,yes,yes
 J8,1,"terminal block 2-way, 5.08 mm (Phoenix MKDS 1,5/2-5,08)","TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal",through-hole,yes,no
 J10,1,"JST XH B12B-XH-A, 12-way",JST_XH_B12B-XH-A_1x12_P2.50mm_Vertical,through-hole,yes,yes
 J11 J12,2,"female header 1x22, 2.54 mm",PinSocket_1x22_P2.54mm_Vertical,through-hole,yes,yes

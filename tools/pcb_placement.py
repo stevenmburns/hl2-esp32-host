@@ -115,14 +115,9 @@ def placement():
     it.append(Item("L2", "Ferrite bead for the audio board, 0805", "pwr", 57.0, 10.0, 3.2, 1.8, "pcb", 1.0))
     it.append(Item("J16", "3V3 from dev board (prototype), 1x2 header + shunt", "pwr", 58.2, 60.8, 2.54, 5.08, "pcb", 8.5))
 
-    # --- cables to the front panel (JST-XH), right side ---
-    l7, d = xh(7)
-    l4, _ = xh(4)
-    it.append(Item("J1", "Display 1, XH 7-way", "disp", 64.0, 46.0, l7, d, "pcb", 7))
-    it.append(Item("J2", "Display 2, XH 7-way", "disp", 64.0, 56.0, l7, d, "pcb", 7))
-    for i, (ref, name) in enumerate((("J4", "Tuning"), ("J5", "Volume"), ("J6", "RF gain"), ("J7", "Band"))):
-        it.append(Item(ref, name + " encoder, XH 4-way", "enc", 86.5 + (i % 2) * 7.0, 45.0 + (i // 2) * 15.0, d, l4, "pcb", 7))
-    l12, _ = xh(12)
+    # --- front panel ribbon, right side: 2x13 shrouded IDC header (its courtyard) ---
+    it.append(Item("J1", "Front panel ribbon, 2x13 IDC header", "disp", 88.0, 47.0, 9.9, 41.68, "pcb", 9))
+    l12, d = xh(12)
     it.append(Item("J10", "Spare expander I/O with 3.3 V and GND, XH 12-way", "iox", 12.0, 28.0, l12, d, "pcb", 7))
     return it
 
@@ -310,7 +305,7 @@ td:nth-child(3),td:nth-child(4){{white-space:nowrap;font-variant-numeric:tabular
 <li>W5500 module: the common blue module with an RJ45 jack and a 2 x 5 header, about 55 x 28 mm (third-party figure). Measure yours.</li>
 <li>Power parts follow docs/power.html. They and the passives are SMD where they're easy to hand-solder: SOIC-16, HSOIC-8, SOT-223, SMA, 0603 to 1210. U5's thermal pad needs a via or two to the ground plane: solder it with hot air, or through a hole drilled under it. Only the screw terminal and the headers are through-hole.</li>
 <li>R9 carries the buck's sync clock from GPIO7 on the dev board to U5's RT/SYNC pin. Run that trace over unbroken ground and away from the audio board.</li>
-<li>Displays and encoders sit on the front panel, on JST-XH cables. J10 brings out the spare expander pins, with 3.3 V and two grounds.</li>
+<li>The three displays (two round, one 2.8 in with touch) and three encoders sit on a front panel board, on one 26-way ribbon from J1. J10 brings out the spare expander pins, with 3.3 V and two grounds.</li>
 </ul>
 </section>
 </main>

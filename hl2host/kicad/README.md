@@ -32,8 +32,9 @@ Edit the script, not the files here, then regenerate and check:
   unrouted or copper errors, no silkscreen overlaps (kicad_gen moves each
   reference to a clear spot; R8 and R9, in the packed buck corner, have no
   room and carry no label). Left: J8's outline at the board edge (it
-  overhangs on purpose) and one GND pad with a single thermal spoke to the
-  bottom pour (it also joins both inner planes).
+  overhangs on purpose) and four through-hole GND pads (J1 pins 3 and 15,
+  J11, J15) with incomplete thermal spokes to the top pour; each also joins
+  both inner ground planes.
 - **Buck regulator** (U5 with L1, C6, C12, C9, R5, R6, R8, R9, C10, L3, C2,
   C13, C14, R3, R4): laid out pad by pad around U5 by `kicad_gen.py`
   (`BUCK_AT`, `BUCK_PADS`), with its critical copper drawn there and locked
@@ -95,7 +96,8 @@ Edit the script, not the files here, then regenerate and check:
   4 layers. The 2-layer, 2 oz version is kept on branch `kicad-trial-2layer`.
   With assembly of every SMD part (`jlcpcb/bom_full.csv`) on all 5 boards,
   JLCPCB's total was $97.58; the prototype build (`bom_prototype.csv`)
-  came to $43.38 (both 2026-12-31, 5 boards assembled).
+  came to $43.38 (both 2026-12-31, 5 boards assembled). Those quotes
+  predate the front panel header (2027-01-01): re-quote before ordering.
 - **Assembly files**: `jlcpcb/` (tools/kicad_jlc.py): `gerbers.zip`, a parts
   list per build with LCSC numbers, and a placement file with JLCPCB's
   rotation fixes. `pcbway/` (tools/kicad_pcbway.py): the same parts by
@@ -137,10 +139,27 @@ script passes `--usage_and_diagnostic_data.disable_analytics=true`.
   points down at this board, hangs fully off the left edge (the module
   overhangs by about 17 mm). Nothing on this board is under the module but
   J15 itself.
-- Display connectors (J1, J2): confirmed against the modules. Their header
-  reads RST, CS, DC, SDA, SCL, GND, VCC left to right with the display face
-  up, so J1/J2 pin 1 (VCC) goes to the module's right-most pin through a
-  straight-through cable.
+- Front panel (J1): one 26-way ribbon (2x13 IDC, conductor n = pin n) to a
+  front panel board, not yet designed, carrying three displays and three
+  encoders. Pins: 1 +5V, 2 +3V3, 3 GND, 4 SCLK, 5 GND, 6 MOSI, 7 MISO, 8 DC,
+  9 RST, 10 CS1, 11 CS2, 12 CS3, 13 T_CS, 14 T_IRQ, 15 GND, 16-18 tuning
+  A/B/switch, 19-21 volume, 22-24 menu, 25 spare (GPIO19), 26 GND.
+  - Displays 1 and 2: GC9A01 round, 7-pin (VCC, GND, SCL, SDA, DC, CS, RST
+    right to left with the display face up; no backlight pin, always on),
+    from 3.3 V.
+  - Display 3: 2.8 in 240x320 SPI module ("2.8 TFT SPI 240X320 V1.2",
+    ILI9341 or possibly ST7789) with XPT2046 touch, 14-pin: VCC, GND, CS,
+    RESET, DC, SDI, SCK, LED, SDO, T_CLK, T_CS, T_DIN, T_DO, T_IRQ. VCC from
+    5 V through its own regulator (leave its J1 jumper open), LED to 3.3 V
+    (backlight always on), SDO not connected (only the touch controller
+    drives MISO), SD-card pins not connected.
+  - Encoders: tuning, volume, and menu on the old band encoder's pins; the
+    RF gain encoder is gone (its GPIO8/13 became CS3 and MISO) and is off in
+    the firmware's defaults. The menu firmware is not written yet: until it
+    is, the third encoder changes band.
+  - Prototype build: with the power section unfitted there is no +5V, so
+    the 2.8 in display needs its J1 closed and 3.3 V on VCC (a jumper on the
+    panel board).
 - References that differ from the other pages: the module headers are
   J11/J12 (dev board), J13/J14 (audio board), J15 (W5500); the second
   4.7 uF is C12; the 22 uF caps are C2, C13, C14.

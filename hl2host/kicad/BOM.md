@@ -5,9 +5,9 @@ Generated from the board's netlist by `tools/kicad_bom.py`; also as
 
 - **Prototype**: the power section is left off. USB into the dev board
   powers everything: the dev board's own 3.3 V regulator feeds our 3.3 V
-  rail through a shunt on J16. 21 parts, 8 of them SMD.
+  rail through a shunt on J16. 16 parts, 8 of them SMD.
 - **Full**: 13.8 V in through the fuse, filter, buck (5 V) and LDO
-  (3.3 V). 45 parts. **Take the shunt off J16**: with U6 fitted it would
+  (3.3 V). 40 parts. **Take the shunt off J16**: with U6 fitted it would
   put two regulators on one rail.
 
 Prototype limits: USB supplies about 450 mA at peak with the W5500 and
@@ -26,8 +26,7 @@ PCA8574D had no stock) and a 1.1 A hold polyfuse for F1.
 
 | References | Qty | Part | Footprint | Mount | Prototype | Full |
 |---|---|---|---|---|---|---|
-| J1, J2 | 2 | JST XH B7B-XH-A, 7-way | JST_XH_B7B-XH-A_1x07_P2.50mm_Vertical | through-hole | ✅ | ✅ |
-| J4, J5, J6, J7 | 4 | JST XH B4B-XH-A, 4-way | JST_XH_B4B-XH-A_1x04_P2.50mm_Vertical | through-hole | ✅ | ✅ |
+| J1 | 1 | 2x13 shrouded IDC box header, 2.54 mm, vertical | IDC-Header_2x13_P2.54mm_Vertical | through-hole | ✅ | ✅ |
 | J8 | 1 | terminal block 2-way, 5.08 mm (Phoenix MKDS 1,5/2-5,08) | TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal | through-hole | — | ✅ |
 | J10 | 1 | JST XH B12B-XH-A, 12-way | JST_XH_B12B-XH-A_1x12_P2.50mm_Vertical | through-hole | ✅ | ✅ |
 | J11, J12 | 2 | female header 1x22, 2.54 mm | PinSocket_1x22_P2.54mm_Vertical | through-hole | ✅ | ✅ |
@@ -66,7 +65,10 @@ PCA8574D had no stock) and a 1.1 A hold polyfuse for F1.
 | U1 | ESP32-S3-DevKitC-1 N16R8 dev board (or clone) | J11, J12 |
 | U2 | PJRC Teensy Audio Adaptor Rev D (SGTL5000), with male headers | J13, J14 |
 | U7 | W5500 Ethernet module with 2x5 header (DIYables-style) | plugs face down into J15 |
-| DS1, DS2 | GC9A01 1.28 in round display module, 7-pin | J1, J2, XH cables |
-| ENC1-4 | EC11 rotary encoder with push switch | J4-J7, XH cables |
-|  | JST XH housings and crimped leads: 2 x 7-way, 4 x 4-way (plus 12-way for J10) |  |
+| DS1, DS2 | GC9A01 1.28 in round display module, 7-pin | front panel board |
+| DS3 | 2.8 in 240x320 SPI display, ILI9341 with XPT2046 touch, 14-pin | front panel board |
+| ENC1-3 | EC11 rotary encoder with push switch (tuning, volume, menu) | front panel board |
+|  | Front panel board (to be designed), with its own 2x13 header | J1, 26-way ribbon |
+|  | 26-way 1.27 mm ribbon cable with two 2x13 IDC sockets, under 20 cm | J1 |
+|  | JST XH 12-way housing and crimped leads for J10 |  |
 |  | M3 screws and standoffs, 4 (holes H1-H4) |  |

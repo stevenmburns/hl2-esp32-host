@@ -163,6 +163,7 @@ static void on_vol_click(void)
     ui_set_muted(s_muted);
 }
 
+#ifdef CONFIG_HL2_GAIN_ENC
 static void show_gain(void)
 {
     char t[24];
@@ -182,6 +183,7 @@ static void on_gain_click(void)
     s_lna_db = CONFIG_HL2_LNA_DEFAULT_DB;
     show_gain();
 }
+#endif
 
 // SSB: to the frequency last used on the next band. FT8/FT4: to the next
 // band's dial frequency (as the tuning knob does in those modes).

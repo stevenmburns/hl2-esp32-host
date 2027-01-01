@@ -192,6 +192,13 @@ R0603, R0805 = "Resistor_SMD:R_0603_1608Metric", "Resistor_SMD:R_0805_2012Metric
 C0603, C1206 = "Capacitor_SMD:C_0603_1608Metric", "Capacitor_SMD:C_1206_3216Metric"
 
 
+# The PCB's three encoders: tuning, volume, and menu on the band encoder's
+# pins (the firmware turns it as the band knob until the menu is written).
+# The RF gain encoder is off in the firmware's defaults: its pins went to the
+# 2.8 in display.
+ENCODERS = (("ENC", "TUNE"), ("VOL_ENC", "VOL"), ("BAND_ENC", "MENU"))
+
+
 def gpio_nets():
     """Net name for every GPIO the design uses, cross-checked with the wiring page."""
     k, x, _, pins = wiring_page.plan()
@@ -199,7 +206,8 @@ def gpio_nets():
     P = wiring_page.PLANNED
     nets = {
         "LCD_SCLK": g("LCD_PIN_SCLK"), "LCD_MOSI": g("LCD_PIN_MOSI"), "LCD1_CS": g("LCD_PIN_CS"),
-        "LCD_DC": g("LCD_PIN_DC"), "LCD2_CS": P["LCD2_CS"],
+        "LCD_DC": g("LCD_PIN_DC"), "LCD2_CS": P["LCD2_CS"], "LCD3_CS": P["LCD3_CS"],
+        "LCD_MISO": P["LCD_MISO"], "TOUCH_CS": P["TOUCH_CS"], "PANEL_SPARE": P["PANEL_SPARE"],
         "I2S_MCLK": g("I2S_PIN_MCLK"), "I2S_BCLK": g("I2S_PIN_BCLK"), "I2S_LRCLK": g("I2S_PIN_WS"),
         "I2S_TX": g("I2S_PIN_DOUT"), "I2S_RX": P["CODEC_RX"],
         "ETH_SCLK": P["W5500_SCLK"], "ETH_MOSI": P["W5500_MOSI"], "ETH_MISO": P["W5500_MISO"],
@@ -207,7 +215,7 @@ def gpio_nets():
         "I2C_SDA": g("I2C_PIN_SDA"), "I2C_SCL": g("I2C_PIN_SCL"), "IOX_INT": g("IOX_PIN_INT"),
         "BUCK_SYNC": g("BUCK_SYNC_PIN"),
     }
-    for sym, short in (("ENC", "TUNE"), ("VOL_ENC", "VOL"), ("GAIN_ENC", "GAIN"), ("BAND_ENC", "BAND")):
+    for sym, short in ENCODERS:
         nets["ENC_%s_A" % short] = g(sym + "_PIN_A")
         nets["ENC_%s_B" % short] = g(sym + "_PIN_B")
         assert g(sym + "_PIN_SW") < 0, "a switch moved to a GPIO: add it here"
@@ -276,7 +284,10 @@ def netlist():
             m[str(bit + 4 if bit < 4 else bit + 5)] = net  # P0-P3 on 4-7, P4-P7 on 9-12
         return m
     spare_in = {b: "IN_P%d" % b for b in range(4, 8)}
-    sw = {x["IN_SW_TUNE"]: "SW_TUNE", x["IN_SW_VOL"]: "SW_VOL", x["IN_SW_GAIN"]: "SW_GAIN", x["IN_SW_BAND"]: "SW_BAND"}
+    assert k.get("HL2_GAIN_ENC") != "y", "the RF gain encoder's pins are the 2.8 in display's"
+    # T_IRQ (open drain) on the RF gain switch's old input: the PCF8574's weak
+    # pull-up holds it high between touches.
+    sw = {x["IN_SW_TUNE"]: "SW_TUNE", x["IN_SW_VOL"]: "SW_VOL", x["IN_SW_GAIN"]: "TOUCH_IRQ", x["IN_SW_BAND"]: "SW_MENU"}
     spare_out = {b: "OUT_P%d" % b for b in range(3, 8)}  # P2 (amplifier enable) unused with the codec
     outs = {x["OUT_LCD_RST"]: "LCD_RST", x["OUT_ETH_RST"]: "ETH_RST", **spare_out}
     add("U4", "Interface_Expansion:PCF8574T", "PCA8574D (in, 0x%02X)" % k["HL2_IOX_IN_ADDR"],
@@ -295,15 +306,19 @@ def netlist():
         {str(i + 1): n for i, n in enumerate(j10)}, "iox", place=("J10", 0, 0, 0))
 
     # --- front panel cables ---
-    for ref, cs, box in (("J1", "LCD1_CS", "J1"), ("J2", "LCD2_CS", "J2")):
-        # GC9A01 module's header, right to left with the display face up (user, 2026-12-31):
-        # VCC, GND, SCL, SDA, DC, CS, RST. Pin 1 is VCC: a straight-through cable.
-        disp = ["+3V3", "GND", "LCD_SCLK", "LCD_MOSI", "LCD_DC", cs, "LCD_RST"]
-        add(ref, "Connector_Generic:Conn_01x07", "Display %s (GC9A01)" % ref[1], "Connector_JST:JST_XH_B7B-XH-A_1x07_P2.50mm_Vertical",
-            {str(i + 1): n for i, n in enumerate(disp)}, "disp", place=(box, 0, 0, 0))
-    for ref, short in (("J4", "TUNE"), ("J5", "VOL"), ("J6", "GAIN"), ("J7", "BAND")):
-        add(ref, "Connector_Generic:Conn_01x04", "Encoder " + short.lower(), "Connector_JST:JST_XH_B4B-XH-A_1x04_P2.50mm_Vertical",
-            {"1": "GND", "2": "ENC_%s_A" % short, "3": "ENC_%s_B" % short, "4": "SW_" + short}, "enc", place=(ref, 0, 0, 90))
+    # One 26-way ribbon to the front panel board: three displays (two GC9A01
+    # round, one 2.8 in ILI9341 with XPT2046 touch) and three encoders. Ribbon
+    # conductor n is pin n. The clock has a ground on each side, and a ground
+    # splits the display bus from the encoder lines. 5 V is for the 2.8 in
+    # module's VCC (its own regulator); everything else on the panel runs
+    # from 3.3 V.
+    panel = ["+5V", "+3V3", "GND", "LCD_SCLK", "GND", "LCD_MOSI", "LCD_MISO", "LCD_DC", "LCD_RST",
+             "LCD1_CS", "LCD2_CS", "LCD3_CS", "TOUCH_CS", "TOUCH_IRQ", "GND",
+             "ENC_TUNE_A", "ENC_TUNE_B", "SW_TUNE", "ENC_VOL_A", "ENC_VOL_B", "SW_VOL",
+             "ENC_MENU_A", "ENC_MENU_B", "SW_MENU", "PANEL_SPARE", "GND"]
+    assert len(panel) == 26
+    add("J1", "Connector_Generic:Conn_02x13_Odd_Even", "Front panel", "Connector_IDC:IDC-Header_2x13_P2.54mm_Vertical",
+        {str(i + 1): n for i, n in enumerate(panel)}, "disp", place=("J1", 0, 0, 0))
 
     # --- power (power_page.py) ---
     pw = "pwr"
@@ -358,8 +373,7 @@ GROUPS = [  # (group, title, origin x, origin y, row width), mm on an A3 sheet
     ("iox", "I/O expanders and I2C", 130, 130, 170),
     ("audio", "Teensy audio board (SGTL5000)", 305, 130, 105),
     ("eth", "W5500 Ethernet module", 305, 200, 105),
-    ("enc", "Encoders", 130, 205, 170),
-    ("disp", "Displays", 130, 240, 105),
+    ("disp", "Front panel: displays, touch, encoders", 130, 205, 170),
     ("mech", "Mounting", 15, 245, 100),
 ]
 GRID = 2.54

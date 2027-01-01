@@ -2,7 +2,8 @@
 """Write hl2host/docs/wiring.html, the wiring diagram, from the firmware's
 own pin plan: the defaults in hl2host/main/Kconfig.projbuild and the
 expander bits in hl2host/main/iox.h. Parts the firmware does not drive yet
-(W5500, second display, microphone input) come from PLANNED below.
+(W5500, second and third displays, touch, microphone input) come from
+PLANNED below.
 
     python3 -I tools/wiring_page.py           # rewrite the page
     python3 -I tools/wiring_page.py --check   # fail if the page is stale
@@ -50,6 +51,16 @@ PLANNED = {
     # it goes there and the buck sync clock takes GPIO7.
     "W5500_INT": 48,
     "LCD2_CS": 21,
+    # The 2.8 in ILI9341 display with XPT2046 touch shares the display bus.
+    # GPIO8 and GPIO13 were the RF gain encoder's (three encoders now); 13 is
+    # the bus's IOMUX MISO, so the bus keeps its fast native pins. Only the
+    # touch controller drives MISO: the display's SDO stays unconnected.
+    "LCD3_CS": 8,
+    "LCD_MISO": 13,
+    # GPIO19/20 are native USB, unused (the console is on the CH343). GPIO20
+    # idles high at reset, which keeps the touch controller deselected.
+    "TOUCH_CS": 20,
+    "PANEL_SPARE": 19,  # to the front panel header, e.g. a backlight PWM later
     "CODEC_RX": 39,  # codec DOUT (microphone) into the ESP32
 }
 
@@ -88,12 +99,16 @@ def plan():
         if isinstance(gpio, int) and gpio >= 0:
             pins.append((gpio, group, label, planned))
 
-    add(g("LCD_PIN_SCLK"), "disp", "Display SCL (both)")
-    add(g("LCD_PIN_MOSI"), "disp", "Display SDA (both)")
+    add(g("LCD_PIN_SCLK"), "disp", "Display SCL (all)")
+    add(g("LCD_PIN_MOSI"), "disp", "Display SDA (all)")
     add(g("LCD_PIN_CS"), "disp", "Display 1 CS")
-    add(g("LCD_PIN_DC"), "disp", "Display DC (both)")
+    add(g("LCD_PIN_DC"), "disp", "Display DC (all)")
     add(g("LCD_PIN_RST"), "disp", "Display RST")
     add(PLANNED["LCD2_CS"], "disp", "Display 2 CS", True)
+    add(PLANNED["LCD3_CS"], "disp", "Display 3 CS (2.8 in)", True)
+    add(PLANNED["LCD_MISO"], "disp", "Touch data out (MISO)", True)
+    add(PLANNED["TOUCH_CS"], "disp", "Touch CS", True)
+    add(PLANNED["PANEL_SPARE"], "disp", "Front panel spare", True)
     codec = k.get("HL2_AUDIO_SGTL5000") == "y"
     if codec:
         add(g("I2S_PIN_MCLK"), "audio", "Codec MCLK")
@@ -109,7 +124,8 @@ def plan():
     for s in ("SCLK", "MOSI", "MISO", "CS", "INT"):
         add(PLANNED["W5500_" + s], "eth", "W5500 " + s, True)
     encs = [("ENC", "Tuning", "IN_SW_TUNE"), ("VOL_ENC", "Volume", "IN_SW_VOL"),
-            ("GAIN_ENC", "RF gain", "IN_SW_GAIN"), ("BAND_ENC", "Band", "IN_SW_BAND")]
+            ("GAIN_ENC", "RF gain", "IN_SW_GAIN"), ("BAND_ENC", "Menu (band for now)", "IN_SW_BAND")]
+    encs = [e for e in encs if e[0] == "ENC" or k.get("HL2_" + e[0]) == "y"]  # fitted ones only
     for sym, name, bit in encs:
         add(g(sym + "_PIN_A"), "enc", name + " A")
         add(g(sym + "_PIN_B"), "enc", name + " B")
@@ -206,14 +222,17 @@ def expander_pins(k, x, addr, out):
     for i in range(8):
         m[f"P{i}"] = ("tag free", "spare output" if out else "spare input")
     if out:
-        m[f"P{x['OUT_LCD_RST']}"] = ("tag red", "display RST (both)")
+        m[f"P{x['OUT_LCD_RST']}"] = ("tag red", "display RST (all)")
         m[f"P{x['OUT_ETH_RST']}"] = ("tag blue planned", "W5500 RST *")
         if k.get("HL2_AUDIO_SGTL5000") != "y":
             m[f"P{x['OUT_AMP_EN']}"] = ("tag amber", "amplifier SD")
     else:
         for bit, name in (("IN_SW_TUNE", "tuning"), ("IN_SW_VOL", "volume"),
-                          ("IN_SW_GAIN", "RF gain"), ("IN_SW_BAND", "band")):
-            m[f"P{x[bit]}"] = ("tag green", f"{name} switch")
+                          ("IN_SW_GAIN", "RF gain"), ("IN_SW_BAND", "menu")):
+            if bit != "IN_SW_GAIN" or k.get("HL2_GAIN_ENC") == "y":
+                m[f"P{x[bit]}"] = ("tag green", f"{name} switch")
+        if k.get("HL2_GAIN_ENC") != "y":
+            m[f"P{x['IN_SW_GAIN']}"] = ("tag red planned", "touch IRQ *")
     return m
 
 
@@ -267,9 +286,17 @@ def module_cards(k, x, encs):
             ("VCC / GND", "3.3 V / ground"), ("SCL", f"GPIO{k['HL2_LCD_PIN_SCLK']}"),
             ("SDA", f"GPIO{k['HL2_LCD_PIN_MOSI']}"), ("CS", f"GPIO{k['HL2_LCD_PIN_CS']}"),
             ("DC", f"GPIO{k['HL2_LCD_PIN_DC']}"), ("RST", rst), ("BLK (if fitted)", "3.3 V, or leave open")]),
-        ("disp", "Display 2 (planned)", [
+        ("disp", "Display 2: GC9A01 round (planned)", [
             ("VCC / GND", "3.3 V / ground"), ("SCL, SDA, DC, RST", "shared with display 1"),
             ("CS", f"GPIO{PLANNED['LCD2_CS']}")]),
+        ("disp", "Display 3: 2.8 in ILI9341 320x240 with XPT2046 touch (planned)", [
+            ("VCC / GND", "5 V (the module's own regulator; its J1 open) / ground"),
+            ("SCK, SDI(MOSI), DC, RESET", "shared with display 1"),
+            ("CS", f"GPIO{PLANNED['LCD3_CS']}"), ("LED", "3.3 V (backlight always on)"),
+            ("SDO(MISO)", "not connected"),
+            ("T_CLK, T_DIN", "shared SCL, SDA"), ("T_DO", f"GPIO{PLANNED['LCD_MISO']}"),
+            ("T_CS", f"GPIO{PLANNED['TOUCH_CS']}"), ("T_IRQ", f"input expander P{x['IN_SW_GAIN']}"),
+            ("SD_CS, SD_MOSI, SD_MISO, SD_SCK", "not connected")]),
         ("eth", "W5500 Ethernet (planned)", [
             ("3.3V / GND", "3.3 V / ground (not the 5 V pin)"), ("SCLK", f"GPIO{PLANNED['W5500_SCLK']}"),
             ("MOSI", f"GPIO{PLANNED['W5500_MOSI']}"), ("MISO", f"GPIO{PLANNED['W5500_MISO']}"),
@@ -314,12 +341,15 @@ def module_cards(k, x, encs):
             ("INT", f"GPIO{k['HL2_IOX_PIN_INT']} (joined with the other INT)" if k['HL2_IOX_PIN_INT'] >= 0
              else "not connected: the firmware reads the switches every 5 ms"),
             ("A2 A1 A0", a_bits(in_addr) + " (0 = ground, 1 = 3.3 V)"),
-            (f"P{x['IN_SW_TUNE']}-P{x['IN_SW_BAND']}", "tuning, volume, RF gain, band switches"),
+            *([(f"P{x['IN_SW_TUNE']}-P{x['IN_SW_BAND']}", "tuning, volume, RF gain, band switches")]
+              if k.get("HL2_GAIN_ENC") == "y" else
+              [(f"P{x['IN_SW_TUNE']}, P{x['IN_SW_VOL']}, P{x['IN_SW_BAND']}", "tuning, volume, menu switches"),
+               (f"P{x['IN_SW_GAIN']}", "touch IRQ (2.8 in display)")]),
             ("P4-P7", "spare inputs")]),
         ("i2c", f"Output expander: PCA8574 at 0x{out_addr:02X}", [
             ("VCC / GND", "3.3 V / ground"), ("SDA / SCL, INT", "same as the input expander"),
             ("A2 A1 A0", a_bits(out_addr)),
-            (f"P{x['OUT_LCD_RST']}", "display RST (both)"), (f"P{x['OUT_ETH_RST']}", "W5500 RST"),
+            (f"P{x['OUT_LCD_RST']}", "display RST (all)"), (f"P{x['OUT_ETH_RST']}", "W5500 RST"),
             *([(f"P{x['OUT_AMP_EN']}", "amplifier SD")] if k.get("HL2_AUDIO_SGTL5000") != "y" else []),
             (f"P{x['OUT_AMP_EN'] + 1 if k.get('HL2_AUDIO_SGTL5000') != 'y' else x['OUT_AMP_EN']}-P7",
              "spare outputs (LEDs: from 3.3 V, low = on)")]),
@@ -450,7 +480,7 @@ h1{{font-size:24px}}figure svg{{min-width:0;max-width:100%;max-height:8.2in;widt
 <h2>Power from the station supply</h2>
 <ol class="power">{power}</ol>
 <ul class="notes">
-<li>Power every module, both expanders and the audio board from 3.3 V, so no pin ever sees 5 V.</li>
+<li>Power every module, both expanders and the audio board from 3.3 V, so no pin ever sees 5 V. The one exception is the 2.8 in display's VCC, which takes 5 V: its own regulator runs the display and touch chips at 3.3 V, so its signal pins stay at 3.3 V.</li>
 <li>The audio board's headphone jack is capless: its sleeve sits at about 1.6 V, not ground. Use the jack on the board, or an insulated panel jack wired only to the board. Never connect that sleeve to ground or a metal panel.</li>
 <li>The Schottky diode into the dev board's 5V pin stops the 5 V rail from back-feeding the PC when USB is plugged in.</li>
 <li>Encoders need no resistors: the firmware turns on the ESP32's internal pull-ups. Use bare EC11s, not modules with their own pull-ups.</li>

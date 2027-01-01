@@ -152,11 +152,14 @@ menu "HL2 host hardware"
     menu "RF gain encoder"
         config HL2_GAIN_ENC
             bool "Fitted"
-            default y
+            default n
             help
                 Turn for the HL2's receive gain (-12 to +48 dB), push for the default.
-                With nothing wired to the pins the pull-ups keep them idle,
-                so leaving this on does no harm.
+                Off by default: the PCB has three encoders (tuning, volume,
+                menu on the band encoder's pins) and uses GPIO8 and GPIO13
+                for the 2.8 in display's CS and the shared bus's MISO. Turn
+                it on only for the stripboard build, with nothing else on
+                those pins.
         config HL2_GAIN_ENC_PIN_A
             int "A (CLK) GPIO"
             depends on HL2_GAIN_ENC

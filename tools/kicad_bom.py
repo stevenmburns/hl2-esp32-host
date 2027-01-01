@@ -26,9 +26,7 @@ WHAT = {
     "J13": "female header 1x14, 2.54 mm", "J14": "female header 1x14, 2.54 mm",
     "J15": "female header 2x5, 2.54 mm",
     "J16": "male header 1x2, 2.54 mm, plus a shunt",
-    "J1": "JST XH B7B-XH-A, 7-way", "J2": "JST XH B7B-XH-A, 7-way",
-    "J4": "JST XH B4B-XH-A, 4-way", "J5": "JST XH B4B-XH-A, 4-way",
-    "J6": "JST XH B4B-XH-A, 4-way", "J7": "JST XH B4B-XH-A, 4-way",
+    "J1": "2x13 shrouded IDC box header, 2.54 mm, vertical",
     "J10": "JST XH B12B-XH-A, 12-way",
     "J8": "terminal block 2-way, 5.08 mm (Phoenix MKDS 1,5/2-5,08)",
     "U3": "PCA8574D (or PCF8574T) I2C I/O expander, SOIC-16W", "U4": "PCA8574D (or PCF8574T) I2C I/O expander, SOIC-16W",
@@ -43,7 +41,7 @@ WHAT = {
 }
 
 # Fitted in the prototype build; everything else is the power section.
-PROTOTYPE = {"J1", "J2", "J4", "J5", "J6", "J7", "J10", "J11", "J12", "J13", "J14", "J15", "J16",
+PROTOTYPE = {"J1", "J10", "J11", "J12", "J13", "J14", "J15", "J16",
              "U3", "U4", "R1", "R2", "C4", "C5", "L2", "C8"}
 PROTOTYPE_ONLY = {"J16"}  # not needed in the full build (a fitted header is harmless; a fitted shunt is not)
 
@@ -52,9 +50,12 @@ OFF_BOARD = [
     ("U1", "ESP32-S3-DevKitC-1 N16R8 dev board (or clone)", "J11, J12"),
     ("U2", "PJRC Teensy Audio Adaptor Rev D (SGTL5000), with male headers", "J13, J14"),
     ("U7", "W5500 Ethernet module with 2x5 header (DIYables-style)", "plugs face down into J15"),
-    ("DS1, DS2", "GC9A01 1.28 in round display module, 7-pin", "J1, J2, XH cables"),
-    ("ENC1-4", "EC11 rotary encoder with push switch", "J4-J7, XH cables"),
-    ("", "JST XH housings and crimped leads: 2 x 7-way, 4 x 4-way (plus 12-way for J10)", ""),
+    ("DS1, DS2", "GC9A01 1.28 in round display module, 7-pin", "front panel board"),
+    ("DS3", "2.8 in 240x320 SPI display, ILI9341 with XPT2046 touch, 14-pin", "front panel board"),
+    ("ENC1-3", "EC11 rotary encoder with push switch (tuning, volume, menu)", "front panel board"),
+    ("", "Front panel board (to be designed), with its own 2x13 header", "J1, 26-way ribbon"),
+    ("", "26-way 1.27 mm ribbon cable with two 2x13 IDC sockets, under 20 cm", "J1"),
+    ("", "JST XH 12-way housing and crimped leads for J10", ""),
     ("", "M3 screws and standoffs, 4 (holes H1-H4)", ""),
 ]
 
