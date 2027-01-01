@@ -51,7 +51,7 @@ PROTOTYPE_ONLY = {"J16"}  # not needed in the full build (a fitted header is har
 OFF_BOARD = [
     ("U1", "ESP32-S3-DevKitC-1 N16R8 dev board (or clone)", "J11, J12"),
     ("U2", "PJRC Teensy Audio Adaptor Rev D (SGTL5000), with male headers", "J13, J14"),
-    ("U7", "W5500 Ethernet module with 2x5 header (DIYables-style)", "J15, jumper wires"),
+    ("U7", "W5500 Ethernet module with 2x5 header (DIYables-style)", "plugs face down into J15"),
     ("DS1, DS2", "GC9A01 1.28 in round display module, 7-pin", "J1, J2, XH cables"),
     ("ENC1-4", "EC11 rotary encoder with push switch", "J4-J7, XH cables"),
     ("", "JST XH housings and crimped leads: 2 x 7-way, 4 x 4-way (plus 10-way for J10)", ""),

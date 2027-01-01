@@ -257,9 +257,11 @@ def netlist():
     # The module numbers its header by column: 1-5 down one side (NC, INT, RST,
     # GND, 5V), 6-10 down the other (SCLK, SCS, MOSI, MISO, 3.3V). J15 numbers
     # across the rows (odd/even), so J15 pin 2r-1 is module pin r and J15 pin 2r
-    # is module pin 5+r: the same position with both headers seen from the top,
-    # wired pin for pin. The module runs from our 3.3 V; its 5V input (to its
-    # own regulator) stays unconnected so that regulator isn't fed from both ends.
+    # is module pin 5+r. The module plugs in face down (its header points up
+    # from its component side), jack toward the left board edge: turned over
+    # like a page, its 1-5 column lands on J15's odd (right-hand) column with
+    # pin 1 at the top, which is this mapping. The module runs from our 3.3 V;
+    # its 5V input (to its (to its own regulator) stays unconnected so that regulator isn't fed from both ends.
     add("J15", "Connector_Generic:Conn_02x05_Odd_Even", "W5500 module", "Connector_PinSocket_2.54mm:PinSocket_2x05_P2.54mm_Vertical",
         {"2": "ETH_SCLK", "3": "ETH_INT", "4": "ETH_CS", "5": "ETH_RST", "6": "ETH_MOSI",
          "7": "GND", "8": "ETH_MISO", "10": "+3V3"}, "eth", place=("U7s", "box", 0, 0))

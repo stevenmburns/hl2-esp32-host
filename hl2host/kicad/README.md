@@ -113,9 +113,10 @@ script passes `--usage_and_diagnostic_data.disable_analytics=true`.
 - W5500 connector (J15): confirmed against the module (DIYables-style). The
   module numbers its 2x5 header by column (1-5: NC, INT, RST, GND, 5V; 6-10:
   SCLK, SCS, MOSI, MISO, 3.3V); J15 numbers across the rows, so the netlist
-  matches by position, both headers seen from the top, wired pin for pin.
-  A 2x5 ribbon cable swaps the columns, so use jumper wires, or check the
-  orientation first. The module runs from 3.3 V; its 5V pin is left open.
+  matches the module plugged in face down (header pins into J15, component
+  side toward this board, jack over the left edge). Turned over like that,
+  its 1-5 column sits on J15's odd column with pin 1 at the top. The module
+  runs from 3.3 V; its 5V pin is left open.
 - Display connectors (J1, J2): confirmed against the modules. Their header
   reads RST, CS, DC, SDA, SCL, GND, VCC left to right with the display face
   up, so J1/J2 pin 1 (VCC) goes to the module's right-most pin through a
