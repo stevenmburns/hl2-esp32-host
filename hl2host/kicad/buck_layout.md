@@ -52,29 +52,28 @@ block is the group "Buck regulator".
 
 | Guideline | On the board | Measured | Before (autoplaced) |
 |---|---|---|---|
-| Input loop | C9 (100 nF) beside pins 1 and 3, C6 and C12 (4.7 µF) right behind it; 0.6 mm tracks | C9 pads 2.4 mm from VIN and GND | C9 4.6 mm away; C6 and C12 10–13 mm away |
+| Input loop | C9 (100 nF, 0805) beside pins 1 and 3, C6 and C12 (4.7 µF) right behind it; 0.6 mm tracks | C9's pads about 2.2 mm (centre to centre) from VIN and GND | C9 4.6 mm away; C6 and C12 10–13 mm away |
 | Switch node | Straight line SW → C10 → L3 pad 1 | 4.2 mm, no vias | 16.4 mm |
 | Boot cap | C10 across pins 7 and 8 | 1.9 mm, no vias | 11.4 mm, 2 vias |
 | Feedback | R3/R4 under pin 5, on the side away from L3; 5 V sensed at C2 | FB 3.9 mm, no vias | 18.8 mm, 2 vias |
 | Output caps | C2, C13, C14 under L3, on a 0.8 mm rail from L3 pad 2 | | about 13 mm from U5 |
-| Ground | Cap and U5 ground pads join the pours solidly, with no thermal spokes; 5 stitching vias by the caps; U5's thermal-via footprint | | thermal spokes; 2 starved-thermal warnings |
+| Ground | A bottom-layer rule area over the block bans tracks (vias and the pour only), so the plane under it stays whole. Cap and U5 ground pads join the pours solidly; 6 stitching vias; U5's thermal-via footprint | no bottom-layer tracks under the block | thermal spokes; tracks across the bottom plane |
 | RT | R8 (and R9 for sync) under pin 4 | 3.5 mm, no vias | 15.2 mm, 2 vias |
-| EN | R5/R6 above U5, reached by a via beside pin 2 | 8.4 mm, 2 vias | 7.7 mm |
+| EN | R5/R6 at the far end of the input rail, beyond C12. EN leaves pin 2 between the input-loop tracks and runs under C9, C6 and C12, between their pads (why C9 is an 0805: its 0.9 mm pad gap fits a 0.2 mm track) | 10.6 mm, top layer, no vias | 7.7 mm |
+| VBUCK_IN | The 0.6 mm input rail, plus a 0.25 mm DC tap to R5 (0.1 mA, so its length hardly matters) | 11.6 mm in all, no vias | 22.6 mm, 2 vias |
 
 ## What is still wrong
 
-- **The bottom plane under the block is cut.** Freerouting routes across
-  it like anywhere else. Under the block's courtyards it laid about 18 mm
-  of GND, 15 mm of +3V3, 6 mm of VBUCK_IN (from the input rail up to R5)
-  and 5 mm of BUCK_EN on the bottom layer. The fix is a rule area on
-  B.Cu over the block that forbids tracks but allows vias, plus a cleaner
-  route for EN.
-- **EN's path.** Pin 2 sits between the input-loop tracks, so it escapes
-  through a via, and the router then takes it to R5/R6 on the bottom. Putting
-  R5/R6 on the left, below the input caps, would keep it on top.
+- **Stray ground tracks.** Freerouting routes ground too, since the pours are
+  taken off while it runs, and it ran a few ground tracks through the block
+  on top. One loops around L3, between its pads. They merge into the top
+  pour, so they do no electrical harm, but a hand tidy-up would remove them.
+- **C9 is an 0805**, not the usual 0603 or 0402 for the high-frequency input
+  cap, so that EN can run between its pads. Its inductance (ESL) is a
+  little higher. C6 and C12 carry the bulk of the input current.
 - **Two layers.** A 4-layer board, with an unbroken ground plane on
-  layer 2, makes all of this easier. On two layers the bottom has to
-  double as the plane, so traces must keep off it.
+  layer 2, makes all of this easier. On two layers the bottom has to double
+  as the plane, which is why the block has a no-tracks rule area there.
 - **Not checked against TI's example layout**, and the regulator hasn't been
   built.
 
@@ -85,6 +84,7 @@ All coordinates in `tools/kicad_gen.py` are in mm from U5's centre.
 - `BUCK_AT` moves the whole block.
 - `BUCK_PADS` places each part by where its pad 1 and pad 2 centres go.
 - `BUCK_TRACKS` and `BUCK_VIAS` are the locked copper.
+- `BUCK_PLANE` is the bottom-layer no-tracks area.
 
 `tools/pcb_placement.py` keeps a box for each of these parts, sized to its
 courtyard, so the placement page's overlap check covers the block. Those

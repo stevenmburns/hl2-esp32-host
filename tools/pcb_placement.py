@@ -93,9 +93,9 @@ def placement():
     # The buck (L1 to C2) is laid out pad by pad around U5 in kicad_gen.py (BUCK_AT,
     # BUCK_PADS): these boxes are its courtyards, kept in step by hand.
     it.append(Item("L1", "4.7uH shielded, 4 x 4 mm", "pwr", 26.7, 11.5, 4.6, 4.6, "pcb", 3.0))
-    it.append(Item("C6", "2 x 4.7u 50V, 1206", "pwr", 24.9, 6.0, 4.8, 4.7, "pcb", 1.8))
-    it.append(Item("C9", "100n 50V, 0603", "pwr", 29.7, 6.85, 1.6, 3.05, "pcb", 0.9))
-    it.append(Item("R5", "EN divider, 2 x 0603", "pwr", 32.0, 2.8, 3.0, 3.25, "pcb", 0.6))
+    it.append(Item("C6", "2 x 4.7u 50V, 1206", "pwr", 24.8, 6.0, 4.8, 4.7, "pcb", 1.8))
+    it.append(Item("C9", "100n 50V, 0805", "pwr", 29.6, 6.6, 2.05, 3.5, "pcb", 0.9))
+    it.append(Item("R5", "EN divider, 2 x 0603", "pwr", 21.4, 6.0, 3.25, 4.7, "pcb", 0.6))
     it.append(Item("C7", "10u, 1206", "pwr", 41.0, 23.5, 4.5, 2.5, "pcb", 1.8))
     it.append(Item("C8", "10u for the audio board, 1206", "pwr", 57.0, 14.0, 4.5, 2.5, "pcb", 1.8))
     it.append(Item("U5", "LMR38020F buck, HSOIC-8 with pad", "pwr", 31.7, 6.2, 7.6, 5.6, "pcb", 1.7))

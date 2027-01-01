@@ -26,3 +26,4 @@ hl2host/kicad/*-backups/
 hl2host/kicad/*.kicad_prl
 hl2host/kicad/fp-info-cache
 hl2host/kicad/_autosave-*
+hl2host/kicad/~*.lck

@@ -300,7 +300,8 @@ def netlist():
     add("L1", "Device:L", "4.7u", "Inductor_SMD:L_Taiyo-Yuden_MD-4040", {"1": "VIN_P", "2": "VBUCK_IN"}, pw, place=("buck",))
     add("C6", "Device:C", "4.7u 50V", C1206, {"1": "VBUCK_IN", "2": "GND"}, pw, place=("buck",))
     add("C12", "Device:C", "4.7u 50V", C1206, {"1": "VBUCK_IN", "2": "GND"}, pw, place=("buck",))
-    add("C9", "Device:C", "100n 50V", C0603, {"1": "VBUCK_IN", "2": "GND"}, pw, place=("buck",))
+    add("C9", "Device:C", "100n 50V", "Capacitor_SMD:C_0805_2012Metric", {"1": "VBUCK_IN", "2": "GND"}, pw,
+        place=("buck",))  # 0805: EN runs between its pads
     add("R5", "Device:R", "100k", R0603, {"1": "VBUCK_IN", "2": "BUCK_EN"}, pw, place=("buck",))
     add("R6", "Device:R", "17k4", R0603, {"1": "BUCK_EN", "2": "GND"}, pw, place=("buck",))
     add("U5", NAME + ":LMR38020F", "LMR38020FDDAR", "Package_SO:TI_SO-PowerPAD-8_ThermalVias",
@@ -460,12 +461,12 @@ OX, OY = 50.0, 50.0  # board's top-left corner on the KiCad page
 BUCK_AT = (35.5, 9.0)
 BUCK_PADS = {  # ref: where its pad 1 and pad 2 centres go (U5: pads 1 and 8)
     "U5": ((-2.7, -1.905), (2.7, -1.905)),
-    "C9": ((-5.0, 0.14), (-5.0, -1.41)),  # 100n hard against VIN/GND; EN escapes by the via between
-    "C6": ((-7.0, 0.84), (-7.0, -2.11)),
-    "C12": ((-9.4, 0.84), (-9.4, -2.11)),
+    "C9": ((-4.85, 0.315), (-4.85, -1.585)),  # 100n hard against VIN (pin 3) and GND (pin 1)
+    "C6": ((-7.1, 0.84), (-7.1, -2.11)),
+    "C12": ((-9.5, 0.84), (-9.5, -2.11)),
     "L1": ((-6.5, 6.2), (-6.5, 3.4)),  # input filter, feeding the caps from below
-    "R5": ((-2.825, -5.4), (-1.175, -5.4)),  # EN divider above U5, reached through the EN via
-    "R6": ((-1.175, -3.7), (-2.825, -3.7)),
+    "R5": ((-11.6, 1.015), (-11.6, -0.635)),  # EN divider on the input rail, beyond C12
+    "R6": ((-13.3, -0.635), (-13.3, -2.285)),
     "R8": ((-2.825, 3.7), (-1.175, 3.7)),  # RT under pin 4
     "R9": ((-1.175, 5.4), (-2.825, 5.4)),
     "C10": ((4.6, -0.495), (4.6, -2.045)),  # BOOT, SW
@@ -477,12 +478,16 @@ BUCK_PADS = {  # ref: where its pad 1 and pad 2 centres go (U5: pads 1 and 8)
     "R3": ((3.125, 5.4), (1.475, 5.4)),
 }
 BUCK_TRACKS = [  # (net, width, points), all on F.Cu
-    ("VBUCK_IN", 0.6, [(-9.4, 0.84), (-7.0, 0.84), (-5.0, 0.14), (-2.7, 0.635)]),
-    ("VBUCK_IN", 0.6, [(-6.5, 3.4), (-7.0, 0.84)]),
-    ("GND", 0.6, [(-9.4, -2.11), (-7.0, -2.11), (-5.0, -1.41), (-2.7, -1.905)]),
-    ("GND", 0.6, [(-9.4, -2.11), (-9.4, -3.6)]),
-    ("GND", 0.6, [(-7.0, -2.11), (-7.0, -3.6)]),
-    ("BUCK_EN", 0.25, [(-2.7, -0.635), (-4.0, -0.635)]),
+    ("VBUCK_IN", 0.6, [(-9.5, 0.84), (-7.1, 0.84), (-4.85, 0.315), (-2.7, 0.635)]),
+    ("VBUCK_IN", 0.6, [(-6.5, 3.4), (-7.1, 0.84)]),
+    ("VBUCK_IN", 0.25, [(-9.5, 0.84), (-11.6, 1.015)]),  # R5's DC tap
+    ("GND", 0.6, [(-9.5, -2.11), (-7.1, -2.11), (-4.85, -1.585), (-2.7, -1.905)]),
+    ("GND", 0.6, [(-9.5, -2.11), (-9.5, -3.6)]),
+    ("GND", 0.6, [(-7.1, -2.11), (-7.1, -3.6)]),
+    ("GND", 0.25, [(-13.3, -2.285), (-13.3, -3.5)]),
+    # EN leaves pin 2 between the input-loop tracks, under C9, C6 and C12
+    # (between their pads) to R5/R6: top layer, no via
+    ("BUCK_EN", 0.2, [(-2.7, -0.635), (-11.6, -0.635), (-13.3, -0.635)]),
     ("BUCK_SW", 0.6, [(2.7, -1.905), (4.6, -2.045)]),
     ("BUCK_SW", 1.0, [(4.6, -2.045), (6.925, -1.905)]),
     ("BUCK_BOOT", 0.4, [(2.7, -0.635), (4.6, -0.495)]),
@@ -491,15 +496,17 @@ BUCK_TRACKS = [  # (net, width, points), all on F.Cu
     ("BUCK_FB", 0.25, [(2.7, 1.905), (1.475, 3.7), (1.475, 5.4)]),
     ("BUCK_RT", 0.25, [(-2.7, 1.905), (-2.825, 3.7), (-2.825, 5.4)]),
 ] + [("GND", 0.6, [(x, 5.275), (x, 6.6)]) for x in (7.0, 9.4, 11.8)]
-BUCK_VIAS = [  # (net, x, y, diameter, drill): GND stitching by the caps, EN down to the router
-    ("GND", -9.4, -3.6, 0.7, 0.35), ("GND", -7.0, -3.6, 0.7, 0.35),
+BUCK_VIAS = [  # (net, x, y, diameter, drill): GND stitching by the caps
+    ("GND", -9.5, -3.6, 0.7, 0.35), ("GND", -7.1, -3.6, 0.7, 0.35), ("GND", -13.3, -3.5, 0.7, 0.35),
     ("GND", 7.0, 6.6, 0.7, 0.35), ("GND", 9.4, 6.6, 0.7, 0.35), ("GND", 11.8, 6.6, 0.7, 0.35),
-    ("BUCK_EN", -4.0, -0.635, 0.6, 0.3),
 ]
+# Bottom-layer rule area over the block: no tracks (vias and the ground pour
+# only), so the plane under the regulator stays whole.
+BUCK_PLANE = ((-14.4, -5.4), (13.2, 7.3))
 
 
 def buck_copper(pn, b, net, mm):
-    """BUCK_TRACKS and BUCK_VIAS, locked: the autorouter keeps off them."""
+    """BUCK_TRACKS and BUCK_VIAS, locked (the autorouter keeps off them), and BUCK_PLANE."""
     bx, by = BUCK_AT
     items = []
     for name, w, pts in BUCK_TRACKS:
@@ -524,6 +531,22 @@ def buck_copper(pn, b, net, mm):
         v.SetLocked(True)
         b.Add(v)
         items.append(v)
+    (x0, y0), (x1, y1) = BUCK_PLANE
+    z = pn.ZONE(b)
+    z.SetLayer(pn.B_Cu)
+    z.SetIsRuleArea(True)
+    z.SetDoNotAllowTracks(True)
+    z.SetDoNotAllowVias(False)
+    z.SetDoNotAllowPads(False)
+    z.SetDoNotAllowCopperPour(False)
+    z.SetDoNotAllowFootprints(False)
+    z.SetZoneName("buck plane: no tracks")
+    o = z.Outline()
+    o.NewOutline()
+    for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1)):
+        o.Append(mm(bx + x, by + y))
+    b.Add(z)
+    items.append(z)
     return items
 
 

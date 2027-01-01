@@ -27,15 +27,18 @@ Edit the script, not the files here, then regenerate and check:
   per the placement page, linked to their symbols (Update PCB from Schematic
   finds no changes), ground pours on both sides, a rule area over the WiFi
   antenna, module outlines on Dwgs.User. DRC: schematic parity clean, no
-  unrouted or copper errors; silkscreen overlaps left.
+  unrouted or copper errors; silkscreen overlaps and one starved thermal
+  (J4 pin 1, an encoder ground) left.
 - **Buck regulator** (U5 with L1, C6, C12, C9, R5, R6, R8, R9, C10, L3, C2,
   C13, C14, R3, R4): laid out pad by pad around U5 by `kicad_gen.py`
   (`BUCK_AT`, `BUCK_PADS`), with its critical copper drawn there and locked
   before routing (`BUCK_TRACKS`, `BUCK_VIAS`): the input loop (C9, then
   C6/C12, against VIN and GND), the switch node (SW to C10 and L3, 4.2 mm),
   the boot cap (1.9 mm, no vias), the feedback divider at FB on the side
-  away from L3, sensing 5 V at the output caps, and RT. Its ground pads join
-  the pours solidly, with stitching vias by the caps. In pcbnew it is the
+  away from L3, sensing 5 V at the output caps, RT, and EN on the top layer
+  between the input caps' pads. Its ground pads join the pours solidly, with
+  stitching vias by the caps, and a bottom-layer rule area (`BUCK_PLANE`)
+  keeps routed tracks out of the plane under it. In pcbnew it is the
   group "Buck regulator": click any part of it to move the whole block.
   `BUCK_AT` moves it in the script; `pcb_placement.py`'s boxes for these
   parts are their courtyards and must be moved with it. See
