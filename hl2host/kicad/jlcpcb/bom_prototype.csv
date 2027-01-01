@@ -1,0 +1,6 @@
+Comment,Designator,Footprint,LCSC Part #
+PCA8574D,"U3,U4",SOIC-16W_7.5x10.3mm_P1.27mm,
+600R@100MHz,L2,L_0805_2012Metric,
+100n,"C4,C5",C_0805_2012Metric,
+10u,C8,C_1206_3216Metric,
+4k7,"R1,R2",R_0805_2012Metric,
