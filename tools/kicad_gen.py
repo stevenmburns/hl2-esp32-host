@@ -702,6 +702,8 @@ def board(parts, root):
         t.SetPosition(mm(j16.x - 6.0, j16.y + 1.6 + i * 1.8))
         b.Add(t)
 
+    place_refs(pn, b, mm)
+
     def zone(layer, pts, netname=None, keepout=False, name=""):
         z = pn.ZONE(b)
         z.SetLayer(layer)
@@ -826,6 +828,100 @@ def add_stackup(path):
         return
     i = text.index("\t(setup\n") + len("\t(setup\n")
     path.write_text(text[:i] + STACKUP + text[i:])
+
+
+def place_refs(pn, b, mm):
+    """Move each footprint's reference text to the first clear spot: its
+    library position if nothing is in the way, else beside its body (above,
+    below, left, right, then further out). Clear means off every pad, every
+    silkscreen line and every reference already placed, and inside the board.
+    The text stays 1.0 mm high (JLCPCB's minimum), horizontal first."""
+    M = pn.FromMM(0.2)  # silk to pad / silk to silk
+
+    def grow(bb, d):
+        return pn.BOX2I(pn.VECTOR2I(bb.GetX() - d, bb.GetY() - d),
+                        pn.VECTOR2I(bb.GetWidth() + 2 * d, bb.GetHeight() + 2 * d))
+
+    fixed = []  # boxes text must avoid
+    for fp in b.GetFootprints():
+        fixed += [grow(p.GetBoundingBox(), M) for p in fp.Pads()]
+        for g in fp.GraphicalItems():
+            if g.GetLayer() != pn.F_SilkS or g.GetClass() != "PCB_SHAPE":
+                continue
+            if g.GetShape() == pn.SHAPE_T_RECT:  # its four edges, not the inside
+                x0, y0, x1, y1 = g.GetStart().x, g.GetStart().y, g.GetEnd().x, g.GetEnd().y
+                for a, c in (((x0, y0), (x1, y0)), ((x1, y0), (x1, y1)), ((x1, y1), (x0, y1)), ((x0, y1), (x0, y0))):
+                    bb = pn.BOX2I(pn.VECTOR2I(min(a[0], c[0]), min(a[1], c[1])),
+                                  pn.VECTOR2I(abs(a[0] - c[0]) + 1, abs(a[1] - c[1]) + 1))
+                    fixed.append(grow(bb, M))
+            else:
+                fixed.append(grow(g.GetBoundingBox(), M))
+    for d in b.GetDrawings():
+        if d.GetLayer() == pn.F_SilkS:
+            fixed.append(grow(d.GetBoundingBox(), M))
+    edge = pn.FromMM(0.5)
+    o = mm(0, 0)
+    inside = pn.BOX2I(pn.VECTOR2I(o.x + edge, o.y + edge), pn.VECTOR2I(pn.FromMM(100) - 2 * edge, pn.FromMM(100) - 2 * edge))
+
+    def clear(t):
+        bb = t.GetBoundingBox()
+        if not inside.Contains(bb):
+            return False
+        return not any(bb.Intersects(o) for o in fixed)
+
+    moved, hidden = [], []
+    for fp in sorted(b.GetFootprints(), key=lambda f: f.GetReference()):
+        t = fp.Reference()
+        if not t.IsVisible():
+            continue
+        t.SetTextSize(pn.VECTOR2I_MM(1.0, 1.0))
+        t.SetTextThickness(pn.FromMM(0.15))
+        if clear(t):
+            fixed.append(grow(t.GetBoundingBox(), M))
+            continue
+        body = None  # pads plus the footprint's own silk
+        for p in fp.Pads():
+            if body is None:
+                pb = p.GetBoundingBox()
+                body = pn.BOX2I(pn.VECTOR2I(pb.GetX(), pb.GetY()), pn.VECTOR2I(pb.GetWidth(), pb.GetHeight()))
+            else:
+                body.Merge(p.GetBoundingBox())  # in place; never keep its return value
+        for g in fp.GraphicalItems():
+            if g.GetLayer() == pn.F_SilkS:
+                body.Merge(g.GetBoundingBox())
+        cx, cy = body.GetCenter().x, body.GetCenter().y
+        hw, hh = body.GetWidth() // 2, body.GetHeight() // 2
+        spot = None
+        if fp.GetReference().startswith("U"):  # an IC's own middle, between its pad rows, when clear
+            t.SetTextAngleDegrees(0)
+            t.SetPosition(pn.VECTOR2I(int(cx), int(cy)))
+            if clear(t):
+                spot = (cx, cy)
+        for gap in () if spot else (0.35, 0.8, 1.5, 2.5, 3.5):
+            g_ = pn.FromMM(gap)
+            for ang in (0, 90):
+                t.SetTextAngleDegrees(ang)
+                tw, th = t.GetBoundingBox().GetWidth(), t.GetBoundingBox().GetHeight()
+                for x, y in ((cx, cy - hh - g_ - th // 2), (cx, cy + hh + g_ + th // 2),
+                             (cx - hw - g_ - tw // 2, cy), (cx + hw + g_ + tw // 2, cy),
+                             (cx - hw - g_ - tw // 2, cy - hh - g_ - th // 2), (cx + hw + g_ + tw // 2, cy - hh - g_ - th // 2),
+                             (cx - hw - g_ - tw // 2, cy + hh + g_ + th // 2), (cx + hw + g_ + tw // 2, cy + hh + g_ + th // 2)):
+                    t.SetPosition(pn.VECTOR2I(int(x), int(y)))
+                    if clear(t):
+                        spot = (x, y)
+                        break
+                if spot:
+                    break
+            if spot:
+                break
+        if spot is None:  # too crowded (the buck's small parts): no label on the silkscreen;
+            t.SetVisible(False)  # the fab layer still names it, and JLCPCB places by the CPL
+            hidden.append(fp.GetReference())
+            continue
+        fixed.append(grow(t.GetBoundingBox(), M))
+        moved.append(fp.GetReference())
+    print("references moved clear: " + " ".join(moved))
+    print("references hidden, no room: " + " ".join(hidden))
 
 
 def place_by_pads(pn, fp, last, p1, pn_):
