@@ -53,6 +53,26 @@ Edit the script, not the files here, then regenerate and check:
   lists any net it narrowed below its class width (I2C_SCL in this run; the
   buck's locked 0.25 mm feedback-sense tracks on +5V are deliberate and not
   listed).
+- **Design rules**: JLCPCB's published limits for a 2-layer FR-4 board with
+  2 oz outer copper (`JLC` and `JLC_DRU` in `kicad_gen.py`). The board-wide
+  minimums are in the project file, and the ones that differ for component
+  holes are in `hl2host.kicad_dru`:
+
+  | Rule | Minimum | Note |
+  |---|---|---|
+  | Track width, gap | 0.16 mm | 2 oz (1 oz would allow 0.10) |
+  | Via hole / via pad | 0.2 / 0.45 mm | the smallest that costs nothing extra |
+  | Via annular ring | 0.075 mm | via pad at least 0.15 mm over the hole |
+  | PTH annular ring | 0.254 mm | 2 oz (custom rule) |
+  | Via hole to hole | 0.2 mm | pad holes 0.45 mm (custom rule) |
+  | Hole to copper | 0.2 mm | component holes 0.28 mm (custom rule) |
+  | Copper to board edge | 0.5 mm | JLCPCB: 0.2, plus 0.2 routing tolerance |
+  | Silkscreen text | 1.0 mm high, 0.15 mm lines | |
+
+  The net classes stay well above these limits (0.25 mm signals, 0.2 mm
+  gaps). The stackup is 1.6 mm FR-4 with 70 µm (2 oz) copper on both sides,
+  as the LMR38020 datasheet recommends. Copper weight is chosen on the order
+  form, not read from the files: select 2 oz there.
 - **Gerbers** (`gerbers/`): copper, mask, silkscreen, paste, outline and
   drill, from `kicad-cli pcb export gerbers` / `export drill`.
 - **Library**: `hl2host.kicad_sym` holds LMR38020F (KiCad has no symbol for

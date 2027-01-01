@@ -76,7 +76,7 @@ as far as two layers allow, ❌ not met.
 | At least one solid ground plane on an inner layer | 9.5.1, 9.5.1.1 | Two layers: the bottom is the plane, kept free of tracks under the block | ⚠️ |
 | Thermal pad soldered to the ground plane | 9.5.1, pin table | 12 vias from the pad to the bottom plane | ✅ |
 | Wide, direct paths for VIN, VOUT and GND | 9.5.1 | VIN 0.6 mm, VOUT 0.8 mm, GND pours | ✅ |
-| Enough copper for heat; 2 oz copper top and bottom, never under 1 oz | 9.5.1 | Pours on both sides; copper weight isn't set (a fab option) | ❌ open |
+| Enough copper for heat; 2 oz copper top and bottom, never under 1 oz | 9.5.1 | Pours on both sides; the stackup is 2 oz (70 µm) top and bottom, and the Gerber job file says so | ✅ |
 | Small SW area, short and wide to the inductor | 9.5.1 | 4.5 mm, 0.6 then 1.0 mm | ✅ |
 | GND, VIN and SW traces on one side of the plane; sensitive routes on the other | 9.5.1.1 | All on top, above the bottom plane. On two layers the sensitive routes share the top | ⚠️ |
 | At least a 4 × 3 array of 10-mil thermal vias, evenly spread under the pad | 9.5.1.1 | 3 × 4 at 0.8 mm pitch, 0.3 mm drills (the board's minimum hole) | ✅ |
@@ -101,10 +101,11 @@ It differs in three details:
 
 ## What is still wrong
 
-- **Two layers, and copper weight.** The datasheet wants four layers
-  (2/1/1/2 oz) and at least 1 oz, ideally 2 oz, outer copper. The board is
-  two layers, and its copper weight is left to the fab order. Four layers
-  would also move the sensitive signals to the other side of a plane.
+- **Two layers.** The datasheet wants four layers (2/1/1/2 oz). The board is
+  two layers with 2 oz outer copper. Four layers would also move the
+  sensitive signals to the other side of a plane. Remember to choose 2 oz
+  when ordering: the board house reads copper weight from the order form,
+  not the files.
 - **Stray ground tracks.** Freerouting routes ground too, since the pours are
   taken off while it runs, and it ran a few ground tracks through the block
   on top. One loops around L3, between its pads. They merge into the top

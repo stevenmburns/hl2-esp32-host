@@ -6,6 +6,5 @@
 	(lib (name "Interface_Expansion")(type "KiCad")(uri "${KICAD9_SYMBOL_DIR}/Interface_Expansion.kicad_sym")(options "")(descr ""))
 	(lib (name "Mechanical")(type "KiCad")(uri "${KICAD9_SYMBOL_DIR}/Mechanical.kicad_sym")(options "")(descr ""))
 	(lib (name "Regulator_Linear")(type "KiCad")(uri "${KICAD9_SYMBOL_DIR}/Regulator_Linear.kicad_sym")(options "")(descr ""))
-	(lib (name "hl2host")(type "KiCad")(uri "${KICAD9_SYMBOL_DIR}/hl2host.kicad_sym")(options "")(descr ""))
 	(lib (name "power")(type "KiCad")(uri "${KICAD9_SYMBOL_DIR}/power.kicad_sym")(options "")(descr ""))
 )

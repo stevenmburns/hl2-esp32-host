@@ -1,0 +1,11 @@
+(version 1)
+# JLCPCB, 2-layer, 2 oz outer copper: limits for plated component holes.
+(rule "JLCPCB 2 oz: PTH annular ring"
+  (constraint annular_width (min 0.254mm))
+  (condition "A.Type == 'Pad'"))
+(rule "JLCPCB: PTH hole to copper"
+  (constraint hole_clearance (min 0.28mm))
+  (condition "A.Type == 'Pad'"))
+(rule "JLCPCB: pad hole to pad hole"
+  (constraint hole_to_hole (min 0.45mm))
+  (condition "A.Type == 'Pad' && B.Type == 'Pad'"))

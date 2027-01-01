@@ -165,7 +165,7 @@ def write_custom_lib():
     (OUT / (NAME + ".kicad_sym")).write_text(dump(lib) + "\n")
     # The project's own library tables, with the KiCad libraries this design
     # uses, so it opens and checks the same before the global tables are set up.
-    syms = sorted({p.lib_id.split(":")[0] for p in netlist()} | {"power"} - {NAME})
+    syms = sorted(({p.lib_id.split(":")[0] for p in netlist()} | {"power"}) - {NAME})
     fps = sorted({p.fp.split(":")[0] for p in netlist()})
     rows = ['\t(lib (name "%s")(type "KiCad")(uri "${KIPRJMOD}/%s.kicad_sym")(options "")(descr "HL2 host parts KiCad lacks"))'
             % (NAME, NAME)]
@@ -705,6 +705,7 @@ def board(parts, root):
 
     ds = b.GetDesignSettings()
     ds.SetCopperLayerCount(2)
+    jlc_rules(pn, ds)
     b.BuildConnectivity()
     path = OUT / (NAME + ".kicad_pcb")
     pn.SaveBoard(str(path), b)
@@ -713,7 +714,68 @@ def board(parts, root):
     b = pn.LoadBoard(str(path))
     pn.ZONE_FILLER(b).Fill(b.Zones())
     pn.SaveBoard(str(path), b)
+    add_stackup(path)
     return len(nets)
+
+
+# JLCPCB's published limits for a 2-layer FR-4 board with 2 oz outer copper
+# (jlcpcb.com/capabilities/pcb-capabilities), mm. 2 oz raises track and gap
+# from 0.10 to 0.16 and the PTH annular ring to 0.254. Vias stay at or above
+# 0.2 mm holes and 0.45 mm pads, the smallest that costs nothing extra.
+# Copper to the routed edge is kept at 0.5 (JLCPCB: 0.2, routing +-0.2).
+JLC = {"track": 0.16, "clearance": 0.16, "via": 0.45, "hole": 0.2, "via_ring": 0.075,
+       "hole_to_hole": 0.2, "hole_clearance": 0.2, "edge": 0.5, "silk_text": 1.0, "silk_line": 0.15}
+# The limits that differ for component (PTH) pads, as custom DRC rules.
+JLC_DRU = """(version 1)
+# JLCPCB, 2-layer, 2 oz outer copper: limits for plated component holes.
+(rule "JLCPCB 2 oz: PTH annular ring"
+  (constraint annular_width (min 0.254mm))
+  (condition "A.Type == 'Pad'"))
+(rule "JLCPCB: PTH hole to copper"
+  (constraint hole_clearance (min 0.28mm))
+  (condition "A.Type == 'Pad'"))
+(rule "JLCPCB: pad hole to pad hole"
+  (constraint hole_to_hole (min 0.45mm))
+  (condition "A.Type == 'Pad' && B.Type == 'Pad'"))
+"""
+# 1.6 mm FR-4 with 2 oz (70 um) outer copper, as the LMR38020 datasheet asks
+# (SNVSC40E 9.5.1). The API can't reach the stackup, so it goes into the file.
+STACKUP = """		(stackup
+			(layer "F.SilkS" (type "Top Silk Screen"))
+			(layer "F.Paste" (type "Top Solder Paste"))
+			(layer "F.Mask" (type "Top Solder Mask") (thickness 0.01))
+			(layer "F.Cu" (type "copper") (thickness 0.07))
+			(layer "dielectric 1" (type "core") (thickness 1.44) (material "FR4") (epsilon_r 4.5) (loss_tangent 0.02))
+			(layer "B.Cu" (type "copper") (thickness 0.07))
+			(layer "B.Mask" (type "Bottom Solder Mask") (thickness 0.01))
+			(layer "B.Paste" (type "Bottom Solder Paste"))
+			(layer "B.SilkS" (type "Bottom Silk Screen"))
+			(copper_finish "HAL lead-free")
+			(dielectric_constraints no)
+		)
+"""
+
+
+def jlc_rules(pn, ds):
+    ds.m_TrackMinWidth = pn.FromMM(JLC["track"])
+    ds.m_MinClearance = pn.FromMM(JLC["clearance"])
+    ds.m_ViasMinSize = pn.FromMM(JLC["via"])
+    ds.m_MinThroughDrill = pn.FromMM(JLC["hole"])
+    ds.m_ViasMinAnnularWidth = pn.FromMM(JLC["via_ring"])
+    ds.m_HoleToHoleMin = pn.FromMM(JLC["hole_to_hole"])
+    ds.m_HoleClearance = pn.FromMM(JLC["hole_clearance"])
+    ds.m_CopperEdgeClearance = pn.FromMM(JLC["edge"])
+    ds.m_MinSilkTextHeight = pn.FromMM(JLC["silk_text"])
+    ds.m_MinSilkTextThickness = pn.FromMM(JLC["silk_line"])
+    (OUT / (NAME + ".kicad_dru")).write_text(JLC_DRU)
+
+
+def add_stackup(path):
+    text = path.read_text()
+    if "(stackup" in text:
+        return
+    i = text.index("\t(setup\n") + len("\t(setup\n")
+    path.write_text(text[:i] + STACKUP + text[i:])
 
 
 def place_by_pads(pn, fp, last, p1, pn_):
