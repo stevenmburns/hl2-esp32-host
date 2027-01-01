@@ -30,7 +30,7 @@ PARTS = [
     ("R5, R6", "100 k / 17.4 k, 1%", "0603", "EN divider: U5 starts at 8.4 V and stops below 7.4 V, so a sagging supply shuts it down cleanly. Keeps EN under VIN, as the datasheet requires."),
     ("U5", "TI LMR38020FDDAR", "HSOIC-8 with thermal pad", "Synchronous buck, 4.2-80 V in, 2 A. The F version runs forced PWM down to no load (no pulse skipping, so its spectrum is one line and its harmonics) and has no spread spectrum. Its RT/SYNC pin locks to a clock from 300 kHz to 2.1 MHz, and falls back to R8's frequency if the clock stops. PG (pin 6) is left open."),
     ("R8", "52.3 k, 1%", "0603", "RT: 500 kHz when no clock arrives, from TI's table. The pin must never float or be grounded."),
-    ("R9", "10 k", "0603", "Sync clock from GPIO48. The ESP32's pin is an input until the firmware starts the clock, so R8 alone sets the frequency through boot. In sync mode RT/SYNC is high impedance, so the clock reaches it at about 3.3 V x 52.3k / 62.3k = 2.8 V, above the 2.0 V threshold. 10 k (not 1 k) keeps any current into the ESP32 while it is still unpowered small. Leave R9 off to run at 500 kHz always."),
+    ("R9", "10 k", "0603", "Sync clock from GPIO7. The ESP32's pin is an input until the firmware starts the clock, so R8 alone sets the frequency through boot. In sync mode RT/SYNC is high impedance, so the clock reaches it at about 3.3 V x 52.3k / 62.3k = 2.8 V, above the 2.0 V threshold. 10 k (not 1 k) keeps any current into the ESP32 while it is still unpowered small. Leave R9 off to run at 500 kHz always."),
     ("C10", "100 nF 16 V ceramic", "0603", "Bootstrap cap, BOOT to SW."),
     ("L3", "15 uH shielded, 2 A saturation or more", "about 6 x 6 mm", "TI's value for 5 V out. Ripple about 0.42 A at 500 kHz and 0.53 A at the lowest clock the firmware uses (400 kHz). Shielded keeps its field off the board."),
     ("R3, R4", "100 k / 24.9 k, 1%", "0603", "Feedback divider from TI's table: 1.0 V x (1 + 100/24.9) = 5.02 V."),
@@ -199,7 +199,7 @@ def schematic():
     s.text(705, T - 92, "U5  forced PWM, clocked by the ESP32", "ref")
     s.wire((668, T + 90), (668, G))
     s.dot(668, G)
-    # RT resistor and the sync clock from GPIO48
+    # RT resistor and the sync clock from GPIO7
     y = T + 130
     s.wire((745, T + 90), (745, y))
     s.dot(745, y)
@@ -209,7 +209,7 @@ def schematic():
     s.res_h(745, y)
     s.ref(775, y - 30, "R9", "10k")
     s.add('<circle class="sym" cx="%g" cy="%g" r="4"/>' % (809, y))
-    s.text(818, y + 5, "GPIO48 sync", "out", "start")
+    s.text(818, y + 5, "GPIO7 sync", "out", "start")
     # bootstrap cap from CB (top) to SW
     s.wire((740, T - 30), (740, T - 50), (800, T - 50))
     s.wire((800, T - 50), (800, T - 39))
@@ -357,7 +357,7 @@ tr.sum td{{font-weight:800}}
 <section class="band alt wide">
 <div class="scroll"><figure>
 {schematic()}
-<figcaption>Protection first (fuse, reverse diode, TVS), then an LC filter so the buck's noise stays off the shared station supply, then the forced-PWM 5 V buck, clocked from GPIO48 so its harmonics stay off the dial, and the 3.3 V LDO. The audio board gets its 3.3 V through its own ferrite bead.</figcaption>
+<figcaption>Protection first (fuse, reverse diode, TVS), then an LC filter so the buck's noise stays off the shared station supply, then the forced-PWM 5 V buck, clocked from GPIO7 so its harmonics stay off the dial, and the 3.3 V LDO. The audio board gets its 3.3 V through its own ferrite bead.</figcaption>
 </figure></div>
 </section>
 <section class="band">

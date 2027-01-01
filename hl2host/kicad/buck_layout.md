@@ -82,7 +82,7 @@ in part, ❌ not met.
 | At least a 4 × 3 array of 10-mil thermal vias, evenly spread under the pad | 9.5.1.1 | 3 × 4 at 0.8 mm pitch, 0.3 mm drills (the board's minimum hole) | ✅ |
 | Four layers, 2/1/1/2 oz | 9.5.1.1 | Four layers, 1/0.5/0.5/1 oz | ⚠️ |
 | EN: may tie to VIN; never leave it floating | pin table | R5/R6 divider | ✅ |
-| RT/SYNC: never float it or short it to ground; 52.3 kΩ gives 500 kHz | 8.3.4, Table 8-1 | R8 52.3 kΩ. The firmware only drives GPIO48 as a clock or leaves it as an input, because held low it would act as a 10 kΩ RT (about 2.5 MHz, above the range) | ✅ |
+| RT/SYNC: never float it or short it to ground; 52.3 kΩ gives 500 kHz | 8.3.4, Table 8-1 | R8 52.3 kΩ. The firmware only drives GPIO7 as a clock or leaves it as an input, because held low it would act as a 10 kΩ RT (about 2.5 MHz, above the range) | ✅ |
 | External clock: 300 kHz to 2.1 MHz; high at least 2.0 V, low at most 0.6 V; pulses over 50 ns. A high-impedance source drives the pin directly, with RT to ground | 8.3.4, electrical table | The firmware makes 400 kHz to 1 MHz. The pin is high impedance in sync mode, so the 3.3 V clock through R9 (10 kΩ) reaches about 3.3 × 52.3 / 62.3 = 2.8 V. 10 kΩ rather than 1 kΩ keeps any current into the still-unpowered ESP32 small at power-up | ✅ |
 | Part: the F version is forced PWM with no spread spectrum | 5 | LMR38020FDDAR | ✅ |
 | Don't use a snap-back (thyristor-type) TVS on the input | 9.4 | SMBJ18A, a clamping TVS | ✅ |

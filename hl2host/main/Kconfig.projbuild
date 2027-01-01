@@ -252,12 +252,13 @@ menu "HL2 host hardware"
         config HL2_BUCK_SYNC_PIN
             int "Sync clock GPIO"
             depends on HL2_BUCK_SYNC
-            default 48
+            default 7
             help
-                GPIO48 drives the RGB LED on v1.0 DevKitC-1 boards (and on
-                most N16R8 clones): remove the LED or cut its data trace, or
-                the clock makes it glow. On v1.1 boards the LED is on GPIO38
-                and GPIO48 is free.
+                The PCB wires the buck's RT/SYNC pin (through R9) to GPIO7.
+                Any output-capable GPIO works: the LEDC reaches it through
+                the GPIO matrix. Avoid GPIO48 on v1.0 DevKitC-1 boards and
+                most N16R8 clones, where it drives the RGB LED and the clock
+                would make it glow.
     endmenu
 
     menu "Receiver"

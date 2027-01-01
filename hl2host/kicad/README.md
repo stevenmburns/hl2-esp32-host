@@ -29,10 +29,9 @@ Edit the script, not the files here, then regenerate and check:
   on both inner layers (87% of the board: all but the antenna keepout, the
   edge margin and hole clearances), ground pours on the outer layers, a rule
   area over the WiFi antenna on all four layers, module outlines on Dwgs.User. DRC: schematic parity clean, no
-  unrouted or copper errors; silkscreen overlaps and four starved thermals
-  left (outer-pour spokes on ground pins of J4, J6, J7 and J11, crowded by
-  routed tracks; those pins also join both inner planes, so they are
-  grounded anyway).
+  unrouted or copper errors; silkscreen overlaps and one starved thermal
+  left (an outer-pour spoke on J2's ground pin, crowded by routed tracks;
+  the pin also joins both inner planes, so it is grounded anyway).
 - **Buck regulator** (U5 with L1, C6, C12, C9, R5, R6, R8, R9, C10, L3, C2,
   C13, C14, R3, R4): laid out pad by pad around U5 by `kicad_gen.py`
   (`BUCK_AT`, `BUCK_PADS`), with its critical copper drawn there and locked

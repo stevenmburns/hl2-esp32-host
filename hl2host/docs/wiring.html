@@ -115,8 +115,8 @@ h1{font-size:24px}figure svg{min-width:0;max-width:100%;max-height:8.2in;width:a
 <circle class="hole" cx="228" cy="280" r="6"/>
 <text class="pin-n" x="240" y="284" text-anchor="start">7</text>
 <line class="lead" x1="228" y1="280" x2="196" y2="280"/>
-<rect class="tag blue planned" x="0" y="270" width="196" height="20" rx="10"/>
-<text class="tag blue planned t" x="98.0" y="284" text-anchor="middle">W5500 INT *</text>
+<rect class="tag purple planned" x="0" y="270" width="196" height="20" rx="10"/>
+<text class="tag purple planned t" x="98.0" y="284" text-anchor="middle">Buck sync clock (PCB) *</text>
 <circle class="hole" cx="228" cy="306" r="6"/>
 <text class="pin-n" x="240" y="310" text-anchor="start">15</text>
 <line class="lead" x1="228" y1="306" x2="196" y2="306"/>
@@ -270,8 +270,8 @@ h1{font-size:24px}figure svg{min-width:0;max-width:100%;max-height:8.2in;width:a
 <circle class="hole" cx="342" cy="514" r="6"/>
 <text class="pin-n" x="330" y="518" text-anchor="end">48</text>
 <line class="lead" x1="342" y1="514" x2="374" y2="514"/>
-<rect class="tag purple planned" x="374" y="504" width="196" height="20" rx="10"/>
-<text class="tag purple planned t" x="472.0" y="518" text-anchor="middle">Buck sync clock (PCB) *</text>
+<rect class="tag blue planned" x="374" y="504" width="196" height="20" rx="10"/>
+<text class="tag blue planned t" x="472.0" y="518" text-anchor="middle">W5500 INT *</text>
 <circle class="hole" cx="342" cy="540" r="6"/>
 <text class="pin-n" x="330" y="544" text-anchor="end">47</text>
 <line class="lead" x1="342" y1="540" x2="374" y2="540"/>
@@ -311,7 +311,7 @@ h1{font-size:24px}figure svg{min-width:0;max-width:100%;max-height:8.2in;width:a
 <div class="cards">
 <section class="card red"><h3>Display 1: GC9A01 240x240 round</h3><table><tr><td>VCC / GND</td><td>3.3 V / ground</td></tr><tr><td>SCL</td><td>GPIO12</td></tr><tr><td>SDA</td><td>GPIO11</td></tr><tr><td>CS</td><td>GPIO10</td></tr><tr><td>DC</td><td>GPIO9</td></tr><tr><td>RST</td><td>output expander P0</td></tr><tr><td>BLK (if fitted)</td><td>3.3 V, or leave open</td></tr></table></section>
 <section class="card red"><h3>Display 2 (planned)</h3><table><tr><td>VCC / GND</td><td>3.3 V / ground</td></tr><tr><td>SCL, SDA, DC, RST</td><td>shared with display 1</td></tr><tr><td>CS</td><td>GPIO21</td></tr></table></section>
-<section class="card blue"><h3>W5500 Ethernet (planned)</h3><table><tr><td>3.3V / GND</td><td>3.3 V / ground (not the 5 V pin)</td></tr><tr><td>SCLK</td><td>GPIO18</td></tr><tr><td>MOSI</td><td>GPIO17</td></tr><tr><td>MISO</td><td>GPIO16</td></tr><tr><td>CS</td><td>GPIO15</td></tr><tr><td>INT</td><td>GPIO7</td></tr><tr><td>RST</td><td>output expander P1</td></tr></table></section>
+<section class="card blue"><h3>W5500 Ethernet (planned)</h3><table><tr><td>3.3V / GND</td><td>3.3 V / ground (not the 5 V pin)</td></tr><tr><td>SCLK</td><td>GPIO18</td></tr><tr><td>MOSI</td><td>GPIO17</td></tr><tr><td>MISO</td><td>GPIO16</td></tr><tr><td>CS</td><td>GPIO15</td></tr><tr><td>INT</td><td>GPIO48</td></tr><tr><td>RST</td><td>output expander P1</td></tr></table></section>
 <section class="card amber"><h3>Teensy audio board (SGTL5000) at 0x0A</h3><table><tr><td>Signal (Rev D pin, Rev C pin)</td><td>ESP32</td></tr><tr><td>3.3V, GND</td><td>3.3 V, ground</td></tr><tr><td>MCLK (23, 11)</td><td>GPIO46</td></tr><tr><td>BCLK (21, 9)</td><td>GPIO40</td></tr><tr><td>LRCLK (20, 23)</td><td>GPIO41</td></tr><tr><td>TX, data in (7, 22)</td><td>GPIO42</td></tr><tr><td>RX, data out (8, 13)</td><td>GPIO39 (planned, mic)</td></tr><tr><td>SDA, SCL (18, 19)</td><td>GPIO6, GPIO38</td></tr><tr><td>Headphone jack</td><td>on the board; its sleeve is not ground</td></tr><tr><td>MIC pads</td><td>electret microphone (planned)</td></tr></table></section>
 <section class="card green"><h3>Tuning encoder (EC11)</h3><table><tr><td>A</td><td>GPIO4</td></tr><tr><td>B</td><td>GPIO5</td></tr><tr><td>C (middle of three)</td><td>ground</td></tr><tr><td>switch, one pin</td><td>input expander P0</td></tr><tr><td>switch, other pin</td><td>ground</td></tr></table></section>
 <section class="card green"><h3>Volume encoder (EC11)</h3><table><tr><td>A</td><td>GPIO1</td></tr><tr><td>B</td><td>GPIO2</td></tr><tr><td>C (middle of three)</td><td>ground</td></tr><tr><td>switch, one pin</td><td>input expander P1</td></tr><tr><td>switch, other pin</td><td>ground</td></tr></table></section>
@@ -534,14 +534,15 @@ h1{font-size:24px}figure svg{min-width:0;max-width:100%;max-height:8.2in;width:a
 </section>
 <section class="band">
 <h2>Power from the station supply</h2>
-<ol class="power"><li><b>13.8 V in</b><span>station supply</span></li><li><b>Fuse 1 A</b><span>polyfuse</span></li><li><b>Reverse protect</b><span>SS34 Schottky</span></li><li><b>TVS</b><span>SMBJ18A</span></li><li><b>LC filter</b><span>47 uF, 4.7 uH, 10 uF: keeps buck noise off the station supply</span></li><li><b>Buck to 5 V</b><span>LMR38020F, forced PWM; the ESP32 clocks it on GPIO48 to keep its harmonics off the dial (500 kHz on its own)</span></li><li><b>5 V rail</b><span>SS14 Schottky to the dev board&#x27;s 5V pin</span></li><li><b>LDO 3.3 V</b><span>LD1117S33: displays, W5500, expanders; audio board through a ferrite bead</span></li></ol>
+<ol class="power"><li><b>13.8 V in</b><span>station supply</span></li><li><b>Fuse 1 A</b><span>polyfuse</span></li><li><b>Reverse protect</b><span>SS34 Schottky</span></li><li><b>TVS</b><span>SMBJ18A</span></li><li><b>LC filter</b><span>47 uF, 4.7 uH, 10 uF: keeps buck noise off the station supply</span></li><li><b>Buck to 5 V</b><span>LMR38020F, forced PWM; the ESP32 clocks it on GPIO7 to keep its harmonics off the dial (500 kHz on its own)</span></li><li><b>5 V rail</b><span>SS14 Schottky to the dev board&#x27;s 5V pin</span></li><li><b>LDO 3.3 V</b><span>LD1117S33: displays, W5500, expanders; audio board through a ferrite bead</span></li></ol>
 <ul class="notes">
 <li>Power every module, both expanders and the audio board from 3.3 V, so no pin ever sees 5 V.</li>
 <li>The audio board's headphone jack is capless: its sleeve sits at about 1.6 V, not ground. Use the jack on the board, or an insulated panel jack wired only to the board. Never connect that sleeve to ground or a metal panel.</li>
 <li>The Schottky diode into the dev board's 5V pin stops the 5 V rail from back-feeding the PC when USB is plugged in.</li>
 <li>Encoders need no resistors: the firmware turns on the ESP32's internal pull-ups. Use bare EC11s, not modules with their own pull-ups.</li>
 <li>I2C needs one set of 4.7 k pull-ups to 3.3 V; most expander modules already carry them.</li>
-<li>GPIO48 carries the buck's sync clock on the PCB, through 10 k (R9) to the LMR38020's RT/SYNC pin. On v1.0 dev boards (and most N16R8 clones) it also drives the RGB LED, which the firmware doesn't use: remove the LED or cut its data trace, or the clock makes it glow. On v1.1 boards the LED moved to GPIO38. The clock is off unless HL2_BUCK_SYNC is turned on in menuconfig; on the stripboard (no buck) leave it off.</li>
+<li>GPIO7 carries the buck's sync clock on the PCB, through 10 k (R9) to the LMR38020's RT/SYNC pin. The clock is off unless HL2_BUCK_SYNC is turned on in menuconfig; on the stripboard (no buck) leave it off.</li>
+<li>GPIO48 also drives the dev board's RGB LED on v1.0 DevKitC-1 boards and most N16R8 clones (v1.1 moved it to GPIO38). It carries the W5500's interrupt, which changes far too rarely to form the LED's 24-bit data bursts, so the LED stays dark and can stay on the board.</li>
 <li>GPIO 0, 19, 20 and 45 are left free on purpose: they affect boot or the native USB port. GPIO 46 is a boot strap too, but it is safe as the codec's MCLK output: nothing pulls it at reset.</li>
 </ul>
 </section>

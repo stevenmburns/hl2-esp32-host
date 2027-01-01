@@ -8144,7 +8144,7 @@
 		)
 		(uuid "8b522ccb-77f0-5ced-9ca6-991f9dfd9e28")
 	)
-	(label "ETH_INT"
+	(label "BUCK_SYNC"
 		(at 30.48 149.86 180)
 		(fields_autoplaced yes)
 		(effects
@@ -8818,7 +8818,7 @@
 		)
 		(uuid "3ebd0d4b-b131-5e2c-9be4-a30757ff7c78")
 	)
-	(label "BUCK_SYNC"
+	(label "ETH_INT"
 		(at 58.42 172.72 180)
 		(fields_autoplaced yes)
 		(effects
