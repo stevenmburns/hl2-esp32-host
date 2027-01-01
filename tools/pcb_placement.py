@@ -62,8 +62,12 @@ def placement():
     it.append(Item("U1a", "WROOM-1 antenna end", "dev", DEV_X + DEV_L, DEV_Y + 3.7, 7.1, 18.0, "module", 14))
     it.append(Item("U2", "Teensy audio board Rev D", "audio", 63.0, 7.0, 37.0, 35.6, "module", 14,
                    edge="right", note="rows vertical; turn it so the headphone jack faces the right edge"))
-    it.append(Item("U7", "W5500 module with RJ45", "eth", -2.0, 37.0, 55.0, 28.0, "module", 15,
-                   edge="left", note="common blue module, about 55 x 28 mm; jack overhangs the left edge"))
+    # DIYables W5500 module, 53.34 x 26.67 mm (its Fritzing part), plugged face
+    # down into J15. Its header sits 1.77 mm in from the far end and 1.78 mm up
+    # from one long edge; the RJ45 jack (16.9 mm long, pointing down here) covers
+    # the other end, which hangs fully off the left edge.
+    it.append(Item("U7", "W5500 module with RJ45, face down", "eth", -16.9, 34.19, 53.34, 26.67, "module", 15,
+                   edge="left", note="DIYables module, face down on J15; the jack end hangs off the left edge"))
     # --- keepout: no copper or parts under the WiFi antenna ---
     it.append(Item("KO", "Antenna keepout (no copper)", "keep", 63.0, 66.0, 17.0, 30.0, "keepout"))
 
@@ -75,7 +79,7 @@ def placement():
     for i, xx in enumerate((ax - 1.27, ax + 15.24 - 1.27)):
         it.append(Item("U2s%d" % (i + 1), "1x14 female header", "audio", xx, 7.0, 2.54, 35.56, "pcb", 8.5,
                        note="under U2"))
-    it.append(Item("U7s", "2x5 female header", "eth", 46.0, 44.65, 5.08, 12.7, "pcb", 8.5, note="under U7"))
+    it.append(Item("U7s", "2x5 female header", "eth", 30.86, 47.65, 5.08, 12.7, "pcb", 8.5, note="under U7"))
 
     # --- under the dev board, between its header rows (SMD, low) ---
     it.append(Item("U4", "PCA8574 in 0x20, SOIC-16", "iox", 12.0, 74.0, 10.0, 7.6, "pcb", 1.75))

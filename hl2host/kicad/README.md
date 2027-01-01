@@ -114,9 +114,14 @@ script passes `--usage_and_diagnostic_data.disable_analytics=true`.
   module numbers its 2x5 header by column (1-5: NC, INT, RST, GND, 5V; 6-10:
   SCLK, SCS, MOSI, MISO, 3.3V); J15 numbers across the rows, so the netlist
   matches the module plugged in face down (header pins into J15, component
-  side toward this board, jack over the left edge). Turned over like that,
+  side toward this board). Turned over like that,
   its 1-5 column sits on J15's odd column with pin 1 at the top. The module
   runs from 3.3 V; its 5V pin is left open.
+  Placement follows the module's Fritzing part (53.3 x 26.7 mm, header at
+  one end 1.8 mm from a long edge): J15 sits so that the jack end, which
+  points down at this board, hangs fully off the left edge (the module
+  overhangs by about 17 mm). Nothing on this board is under the module but
+  J15 itself.
 - Display connectors (J1, J2): confirmed against the modules. Their header
   reads RST, CS, DC, SDA, SCL, GND, VCC left to right with the display face
   up, so J1/J2 pin 1 (VCC) goes to the module's right-most pin through a
