@@ -541,7 +541,7 @@ h1{font-size:24px}figure svg{min-width:0;max-width:100%;max-height:8.2in;width:a
 <li>The Schottky diode into the dev board's 5V pin stops the 5 V rail from back-feeding the PC when USB is plugged in.</li>
 <li>Encoders need no resistors: the firmware turns on the ESP32's internal pull-ups. Use bare EC11s, not modules with their own pull-ups.</li>
 <li>I2C needs one set of 4.7 k pull-ups to 3.3 V; most expander modules already carry them.</li>
-<li>GPIO48 carries the buck's sync clock on the PCB, through 1 k to the LMR38020's RT/SYNC pin. On v1.0 dev boards (and most N16R8 clones) it also drives the RGB LED, which the firmware doesn't use: remove the LED or cut its data trace, or the clock makes it glow. On v1.1 boards the LED moved to GPIO38. The clock is off unless HL2_BUCK_SYNC is turned on in menuconfig; on the stripboard (no buck) leave it off.</li>
+<li>GPIO48 carries the buck's sync clock on the PCB, through 10 k (R9) to the LMR38020's RT/SYNC pin. On v1.0 dev boards (and most N16R8 clones) it also drives the RGB LED, which the firmware doesn't use: remove the LED or cut its data trace, or the clock makes it glow. On v1.1 boards the LED moved to GPIO38. The clock is off unless HL2_BUCK_SYNC is turned on in menuconfig; on the stripboard (no buck) leave it off.</li>
 <li>GPIO 0, 19, 20 and 45 are left free on purpose: they affect boot or the native USB port. GPIO 46 is a boot strap too, but it is safe as the codec's MCLK output: nothing pulls it at reset.</li>
 </ul>
 </section>
