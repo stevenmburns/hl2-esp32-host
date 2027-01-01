@@ -96,6 +96,11 @@ Edit the script, not the files here, then regenerate and check:
   With assembly of every SMD part (`jlcpcb/bom_full.csv`) on all 5 boards,
   JLCPCB's total was $97.58; the prototype build (`bom_prototype.csv`)
   came to $43.38 (both 2026-12-31, 5 boards assembled).
+- **Assembly files**: `jlcpcb/` (tools/kicad_jlc.py): `gerbers.zip`, a parts
+  list per build with LCSC numbers, and a placement file with JLCPCB's
+  rotation fixes. `pcbway/` (tools/kicad_pcbway.py): the same parts by
+  maker and part number, and a placement file with KiCad's own rotations;
+  upload it with `jlcpcb/gerbers.zip`.
 - **Gerbers** (`gerbers/`): copper, mask, silkscreen, paste, outline and
   drill, from `kicad-cli pcb export gerbers` / `export drill`.
 - **Library**: `hl2host.kicad_sym` holds LMR38020F (KiCad has no symbol for

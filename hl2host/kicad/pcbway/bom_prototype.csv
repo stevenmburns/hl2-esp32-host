@@ -1,0 +1,6 @@
+Item #,Designator,Qty,Manufacturer,Mfg Part #,Description / Value,Package / Footprint,Type,LCSC Part # (alternative source)
+1,"U3,U4",2,NXP,"PCF8574T/3,518","PCA8574D (or PCF8574T) I2C I/O expander, SOIC-16W",SOIC-16W_7.5x10.3mm_P1.27mm,SMD,C7605
+2,L2,1,Murata,BLM21PG601SN1D,"ferrite bead 600 ohm at 100 MHz, 0805",L_0805_2012Metric,SMD,C41556732
+3,"C4,C5",2,YAGEO,CC0805KRX7R9BB104,capacitor 100n,C_0805_2012Metric,SMD,C49678
+4,C8,1,Samsung Electro-Mechanics,CL31A106KBHNNNE,capacitor 10u,C_1206_3216Metric,SMD,C13585
+5,"R1,R2",2,UNI-ROYAL,0805W8F4701T5E,resistor 4k7,R_0805_2012Metric,SMD,C17673
