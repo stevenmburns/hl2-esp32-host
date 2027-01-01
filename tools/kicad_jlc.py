@@ -74,6 +74,12 @@ _REFS = {
 }
 LCSC = {ref: (c, {**_B, **_E}[c]) for ref, c in _REFS.items()}
 
+# Rotation corrections, degrees counterclockwise (the CPL's sense), for parts
+# whose JLCPCB library footprint is drawn turned against KiCad's. Found in
+# JLCPCB's placement preview, 2026-12-31: U5 needed 90 degrees clockwise,
+# U6 180 degrees.
+ROT_FIX = {"U5": -90, "U6": 180}
+
 
 def placements():
     with tempfile.TemporaryDirectory() as d:
@@ -101,7 +107,7 @@ def main():
         for r in rows:
             p = pos[r["ref"]]
             w.writerow([r["ref"], "%.3fmm" % float(p["PosX"]), "%.3fmm" % float(p["PosY"]), "Top",
-                        "%g" % (float(p["Rot"]) % 360)])
+                        "%g" % ((float(p["Rot"]) + ROT_FIX.get(r["ref"], 0)) % 360)])
 
     for name, pick in (("prototype", lambda r: r["prototype"] == "yes"), ("full", lambda r: r["full"] == "yes")):
         groups = {}
