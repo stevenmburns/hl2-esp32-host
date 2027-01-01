@@ -287,8 +287,11 @@ def netlist():
     add("R2", "Device:R", "4k7", R0805, {"1": "+3V3", "2": "I2C_SCL"}, "iox", place=("R2", 0, 0, 0))
     add("C4", "Device:C", "100n", "Capacitor_SMD:C_0805_2012Metric", {"1": "+3V3", "2": "GND"}, "iox", place=("C4", 0, 0, 0))
     add("C5", "Device:C", "100n", "Capacitor_SMD:C_0805_2012Metric", {"1": "+3V3", "2": "GND"}, "iox", place=("C5", 0, 0, 0))
-    j10 = ["GND", "IN_P4", "IN_P5", "IN_P6", "IN_P7", "OUT_P3", "OUT_P4", "OUT_P5", "OUT_P6", "OUT_P7"]
-    add("J10", "Connector_Generic:Conn_01x10", "Spare expander I/O", "Connector_JST:JST_XH_B10B-XH-A_1x10_P2.50mm_Vertical",
+    # GND and 3.3 V at the start and GND at the end, so a harness can wire a
+    # switch (input pin to GND) or an LED (3.3 V through a resistor to an output
+    # pin, driven low) to any signal pin.
+    j10 = ["GND", "+3V3", "IN_P4", "IN_P5", "IN_P6", "IN_P7", "OUT_P3", "OUT_P4", "OUT_P5", "OUT_P6", "OUT_P7", "GND"]
+    add("J10", "Connector_Generic:Conn_01x12", "Spare expander I/O", "Connector_JST:JST_XH_B12B-XH-A_1x12_P2.50mm_Vertical",
         {str(i + 1): n for i, n in enumerate(j10)}, "iox", place=("J10", 0, 0, 0))
 
     # --- front panel cables ---

@@ -29,7 +29,7 @@ PCA8574D had no stock) and a 1.1 A hold polyfuse for F1.
 | J1, J2 | 2 | JST XH B7B-XH-A, 7-way | JST_XH_B7B-XH-A_1x07_P2.50mm_Vertical | through-hole | ✅ | ✅ |
 | J4, J5, J6, J7 | 4 | JST XH B4B-XH-A, 4-way | JST_XH_B4B-XH-A_1x04_P2.50mm_Vertical | through-hole | ✅ | ✅ |
 | J8 | 1 | terminal block 2-way, 5.08 mm (Phoenix MKDS 1,5/2-5,08) | TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal | through-hole | — | ✅ |
-| J10 | 1 | JST XH B10B-XH-A, 10-way | JST_XH_B10B-XH-A_1x10_P2.50mm_Vertical | through-hole | ✅ | ✅ |
+| J10 | 1 | JST XH B12B-XH-A, 12-way | JST_XH_B12B-XH-A_1x12_P2.50mm_Vertical | through-hole | ✅ | ✅ |
 | J11, J12 | 2 | female header 1x22, 2.54 mm | PinSocket_1x22_P2.54mm_Vertical | through-hole | ✅ | ✅ |
 | J13, J14 | 2 | female header 1x14, 2.54 mm | PinSocket_1x14_P2.54mm_Vertical | through-hole | ✅ | ✅ |
 | J15 | 1 | female header 2x5, 2.54 mm | PinSocket_2x05_P2.54mm_Vertical | through-hole | ✅ | ✅ |
@@ -68,5 +68,5 @@ PCA8574D had no stock) and a 1.1 A hold polyfuse for F1.
 | U7 | W5500 Ethernet module with 2x5 header (DIYables-style) | plugs face down into J15 |
 | DS1, DS2 | GC9A01 1.28 in round display module, 7-pin | J1, J2, XH cables |
 | ENC1-4 | EC11 rotary encoder with push switch | J4-J7, XH cables |
-|  | JST XH housings and crimped leads: 2 x 7-way, 4 x 4-way (plus 10-way for J10) |  |
+|  | JST XH housings and crimped leads: 2 x 7-way, 4 x 4-way (plus 12-way for J10) |  |
 |  | M3 screws and standoffs, 4 (holes H1-H4) |  |

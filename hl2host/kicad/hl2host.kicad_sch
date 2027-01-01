@@ -2233,7 +2233,7 @@
 			)
 			(embedded_fonts no)
 		)
-		(symbol "Connector_Generic:Conn_01x10"
+		(symbol "Connector_Generic:Conn_01x12"
 			(pin_names
 				(offset 1.016)
 				(hide yes)
@@ -2242,15 +2242,15 @@
 			(in_bom yes)
 			(on_board yes)
 			(property "Reference" "J"
-				(at 0 12.7 0)
+				(at 0 15.24 0)
 				(effects
 					(font
 						(size 1.27 1.27)
 					)
 				)
 			)
-			(property "Value" "Conn_01x10"
-				(at 0 -15.24 0)
+			(property "Value" "Conn_01x12"
+				(at 0 -17.78 0)
 				(effects
 					(font
 						(size 1.27 1.27)
@@ -2275,7 +2275,7 @@
 					(hide yes)
 				)
 			)
-			(property "Description" "Generic connector, single row, 01x10, script generated (kicad-library-utils/schlib/autogen/connector/)"
+			(property "Description" "Generic connector, single row, 01x12, script generated (kicad-library-utils/schlib/autogen/connector/)"
 				(at 0 0 0)
 				(effects
 					(font
@@ -2302,16 +2302,27 @@
 					(hide yes)
 				)
 			)
-			(symbol "Conn_01x10_1_1"
+			(symbol "Conn_01x12_1_1"
 				(rectangle
-					(start -1.27 11.43)
-					(end 1.27 -13.97)
+					(start -1.27 13.97)
+					(end 1.27 -16.51)
 					(stroke
 						(width 0.254)
 						(type default)
 					)
 					(fill
 						(type background)
+					)
+				)
+				(rectangle
+					(start -1.27 12.827)
+					(end 0 12.573)
+					(stroke
+						(width 0.1524)
+						(type default)
+					)
+					(fill
+						(type none)
 					)
 				)
 				(rectangle
@@ -2424,8 +2435,19 @@
 						(type none)
 					)
 				)
+				(rectangle
+					(start -1.27 -15.113)
+					(end 0 -15.367)
+					(stroke
+						(width 0.1524)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
 				(pin passive line
-					(at -5.08 10.16 0)
+					(at -5.08 12.7 0)
 					(length 3.81)
 					(name "Pin_1"
 						(effects
@@ -2443,7 +2465,7 @@
 					)
 				)
 				(pin passive line
-					(at -5.08 7.62 0)
+					(at -5.08 10.16 0)
 					(length 3.81)
 					(name "Pin_2"
 						(effects
@@ -2461,7 +2483,7 @@
 					)
 				)
 				(pin passive line
-					(at -5.08 5.08 0)
+					(at -5.08 7.62 0)
 					(length 3.81)
 					(name "Pin_3"
 						(effects
@@ -2479,7 +2501,7 @@
 					)
 				)
 				(pin passive line
-					(at -5.08 2.54 0)
+					(at -5.08 5.08 0)
 					(length 3.81)
 					(name "Pin_4"
 						(effects
@@ -2497,7 +2519,7 @@
 					)
 				)
 				(pin passive line
-					(at -5.08 0 0)
+					(at -5.08 2.54 0)
 					(length 3.81)
 					(name "Pin_5"
 						(effects
@@ -2515,7 +2537,7 @@
 					)
 				)
 				(pin passive line
-					(at -5.08 -2.54 0)
+					(at -5.08 0 0)
 					(length 3.81)
 					(name "Pin_6"
 						(effects
@@ -2533,7 +2555,7 @@
 					)
 				)
 				(pin passive line
-					(at -5.08 -5.08 0)
+					(at -5.08 -2.54 0)
 					(length 3.81)
 					(name "Pin_7"
 						(effects
@@ -2551,7 +2573,7 @@
 					)
 				)
 				(pin passive line
-					(at -5.08 -7.62 0)
+					(at -5.08 -5.08 0)
 					(length 3.81)
 					(name "Pin_8"
 						(effects
@@ -2569,7 +2591,7 @@
 					)
 				)
 				(pin passive line
-					(at -5.08 -10.16 0)
+					(at -5.08 -7.62 0)
 					(length 3.81)
 					(name "Pin_9"
 						(effects
@@ -2587,7 +2609,7 @@
 					)
 				)
 				(pin passive line
-					(at -5.08 -12.7 0)
+					(at -5.08 -10.16 0)
 					(length 3.81)
 					(name "Pin_10"
 						(effects
@@ -2597,6 +2619,42 @@
 						)
 					)
 					(number "10"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at -5.08 -12.7 0)
+					(length 3.81)
+					(name "Pin_11"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "11"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at -5.08 -15.24 0)
+					(length 3.81)
+					(name "Pin_12"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "12"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -10370,8 +10428,8 @@
 		(uuid "4be6f9e3-7adf-52e7-8dad-324c29e9f30a")
 	)
 	(symbol
-		(lib_id "Connector_Generic:Conn_01x10")
-		(at 287.02 144.78 0)
+		(lib_id "Connector_Generic:Conn_01x12")
+		(at 287.02 147.32 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -10387,15 +10445,15 @@
 			)
 		)
 		(property "Value" "Spare expander I/O"
-			(at 287.02 159.98 0)
+			(at 287.02 165.06 0)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
 			)
 		)
-		(property "Footprint" "Connector_JST:JST_XH_B10B-XH-A_1x10_P2.50mm_Vertical"
-			(at 287.02 144.78 0)
+		(property "Footprint" "Connector_JST:JST_XH_B12B-XH-A_1x12_P2.50mm_Vertical"
+			(at 287.02 147.32 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -10404,7 +10462,7 @@
 			)
 		)
 		(property "Datasheet" "~"
-			(at 287.02 144.78 0)
+			(at 287.02 147.32 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -10441,6 +10499,12 @@
 		)
 		(pin "10"
 			(uuid "0aad69fc-53e2-5ce5-93fd-ab67a56d487a")
+		)
+		(pin "11"
+			(uuid "678db1d2-97da-524c-bca4-c829ceddb74f")
+		)
+		(pin "12"
+			(uuid "d3985e40-d5d6-5a7f-bbda-feee429e659e")
 		)
 		(instances
 			(project "hl2host"
@@ -10484,7 +10548,7 @@
 		)
 		(uuid "2ef54b9a-8a91-53e4-89a7-ec035fb528b3")
 	)
-	(label "IN_P4"
+	(label "+3V3"
 		(at 279.4 137.16 180)
 		(fields_autoplaced yes)
 		(effects
@@ -10506,7 +10570,7 @@
 		)
 		(uuid "d243e49b-38ed-5222-ba42-c454b08d7011")
 	)
-	(label "IN_P5"
+	(label "IN_P4"
 		(at 279.4 139.7 180)
 		(fields_autoplaced yes)
 		(effects
@@ -10528,7 +10592,7 @@
 		)
 		(uuid "b1a6f1d9-da30-5cd5-ae1c-49142f3af8b5")
 	)
-	(label "IN_P6"
+	(label "IN_P5"
 		(at 279.4 142.24 180)
 		(fields_autoplaced yes)
 		(effects
@@ -10550,7 +10614,7 @@
 		)
 		(uuid "70e5fed5-8c30-5fff-a6e6-93ce4b4b9af1")
 	)
-	(label "IN_P7"
+	(label "IN_P6"
 		(at 279.4 144.78 180)
 		(fields_autoplaced yes)
 		(effects
@@ -10572,7 +10636,7 @@
 		)
 		(uuid "4ba247d0-a01a-50d1-ac0a-a013215f3990")
 	)
-	(label "OUT_P3"
+	(label "IN_P7"
 		(at 279.4 147.32 180)
 		(fields_autoplaced yes)
 		(effects
@@ -10594,7 +10658,7 @@
 		)
 		(uuid "9a5be4e9-2a8c-592b-92c8-6955972e460b")
 	)
-	(label "OUT_P4"
+	(label "OUT_P3"
 		(at 279.4 149.86 180)
 		(fields_autoplaced yes)
 		(effects
@@ -10616,7 +10680,7 @@
 		)
 		(uuid "5597571e-bcc0-5a77-b7d2-a38f15d1870b")
 	)
-	(label "OUT_P5"
+	(label "OUT_P4"
 		(at 279.4 152.4 180)
 		(fields_autoplaced yes)
 		(effects
@@ -10638,7 +10702,7 @@
 		)
 		(uuid "3a459fef-651d-5141-bc6d-1489089a2c92")
 	)
-	(label "OUT_P6"
+	(label "OUT_P5"
 		(at 279.4 154.94 180)
 		(fields_autoplaced yes)
 		(effects
@@ -10660,7 +10724,7 @@
 		)
 		(uuid "206757d3-c5f5-5446-a7aa-f1bb71a5f73e")
 	)
-	(label "OUT_P7"
+	(label "OUT_P6"
 		(at 279.4 157.48 180)
 		(fields_autoplaced yes)
 		(effects
@@ -10670,6 +10734,50 @@
 			(justify right bottom)
 		)
 		(uuid "1b01c59c-6f81-5ff3-a389-391d9dfc6899")
+	)
+	(wire
+		(pts
+			(xy 281.94 160.02)
+			(xy 279.4 160.02)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "60473ecc-af20-54c1-9daf-fd4b21812d94")
+	)
+	(label "OUT_P7"
+		(at 279.4 160.02 180)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right bottom)
+		)
+		(uuid "1875c51d-df78-5150-bb5c-1d0bd7c16521")
+	)
+	(wire
+		(pts
+			(xy 281.94 162.56)
+			(xy 279.4 162.56)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "5b822737-56ea-5a38-83bd-7fc3f6fa92b6")
+	)
+	(label "GND"
+		(at 279.4 162.56 180)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right bottom)
+		)
+		(uuid "2fded9d0-e99b-58d5-a1d5-9edb6474ef33")
 	)
 	(text "Teensy audio board (SGTL5000)"
 		(exclude_from_sim no)
