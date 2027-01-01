@@ -15,8 +15,12 @@ WiFi off, within a USB 2.0 port's 500 mA; with WiFi transmitting it can
 peak near 700 mA, which many ports and powered hubs give but the spec
 doesn't promise. The dev board's regulator is a 1117-type LDO.
 
-Part numbers from distributors (LCSC for JLCPCB assembly) are not chosen
-yet.
+JLCPCB assembly files are in jlcpcb/ (tools/kicad_jlc.py): a parts list
+per build with LCSC numbers, and a placement file. Upload bom_prototype.csv
+or bom_full.csv with cpl.csv. Check JLCPCB's placement preview: its
+rotation for SOT-223, SOIC and the diodes can differ from KiCad's. Two
+substitutes: PCF8574T for the PCA8574D (same pinout and addresses; the
+PCA8574D had no stock) and a 1.1 A hold polyfuse for F1.
 
 ## Soldered to the board
 
@@ -30,7 +34,7 @@ yet.
 | J13, J14 | 2 | female header 1x14, 2.54 mm | PinSocket_1x14_P2.54mm_Vertical | through-hole | ✅ | ✅ |
 | J15 | 1 | female header 2x5, 2.54 mm | PinSocket_2x05_P2.54mm_Vertical | through-hole | ✅ | ✅ |
 | J16 | 1 | male header 1x2, 2.54 mm, plus a shunt | PinHeader_1x02_P2.54mm_Vertical | through-hole | ✅ | — |
-| U3, U4 | 2 | PCA8574D I2C I/O expander, SOIC-16W | SOIC-16W_7.5x10.3mm_P1.27mm | SMD | ✅ | ✅ |
+| U3, U4 | 2 | PCA8574D (or PCF8574T) I2C I/O expander, SOIC-16W | SOIC-16W_7.5x10.3mm_P1.27mm | SMD | ✅ | ✅ |
 | U5 | 1 | TI LMR38020FDDAR buck, forced PWM, SO PowerPAD-8 | TI_SO-PowerPAD-8 | SMD | — | ✅ |
 | U6 | 1 | LD1117S33 3.3 V LDO, SOT-223 | SOT-223-3_TabPin2 | SMD | — | ✅ |
 | D1 | 1 | SS34 Schottky, 3 A 40 V, SMA | D_SMA | SMD | — | ✅ |

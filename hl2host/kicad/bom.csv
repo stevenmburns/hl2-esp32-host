@@ -7,7 +7,7 @@ J11 J12,2,"female header 1x22, 2.54 mm",PinSocket_1x22_P2.54mm_Vertical,through-
 J13 J14,2,"female header 1x14, 2.54 mm",PinSocket_1x14_P2.54mm_Vertical,through-hole,yes,yes
 J15,1,"female header 2x5, 2.54 mm",PinSocket_2x05_P2.54mm_Vertical,through-hole,yes,yes
 J16,1,"male header 1x2, 2.54 mm, plus a shunt",PinHeader_1x02_P2.54mm_Vertical,through-hole,no,yes
-U3 U4,2,"PCA8574D I2C I/O expander, SOIC-16W",SOIC-16W_7.5x10.3mm_P1.27mm,SMD,yes,yes
+U3 U4,2,"PCA8574D (or PCF8574T) I2C I/O expander, SOIC-16W",SOIC-16W_7.5x10.3mm_P1.27mm,SMD,yes,yes
 U5,1,"TI LMR38020FDDAR buck, forced PWM, SO PowerPAD-8",TI_SO-PowerPAD-8,SMD,yes,no
 U6,1,"LD1117S33 3.3 V LDO, SOT-223",SOT-223-3_TabPin2,SMD,yes,no
 D1,1,"SS34 Schottky, 3 A 40 V, SMA",D_SMA,SMD,yes,no
