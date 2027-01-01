@@ -233,9 +233,11 @@ def netlist():
                 m[n] = "GND"
             elif name == "5V":
                 m[n] = "5V_DEV"
+            elif name == "3V3":
+                m[n] = "3V3_DEV"  # only to J16: the prototype's link to our 3.3 V rail
             elif isinstance(name, int) and name in by_gpio:
                 m[n] = by_gpio[name]
-        return m  # its own 3V3 and RST stay unconnected: the dev board has its own regulator
+        return m  # RST stays unconnected; its 3V3 reaches our rail only through J16's shunt
     add("J11", "Connector_Generic:Conn_01x22", "DevKitC-1 left header", "Connector_PinSocket_2.54mm:PinSocket_1x22_P2.54mm_Vertical",
         header(wiring_page.LEFT), "mcu", place=("U1s1", "row", 22, 0))
     add("J12", "Connector_Generic:Conn_01x22", "DevKitC-1 right header", "Connector_PinSocket_2.54mm:PinSocket_1x22_P2.54mm_Vertical",
@@ -327,6 +329,11 @@ def netlist():
     add("U6", "Regulator_Linear:LD1117S33TR_SOT223", "LD1117S33", "Package_TO_SOT_SMD:SOT-223-3_TabPin2",
         {"1": "GND", "2": "+3V3", "3": "+5V"}, pw, place=("U6", 0, 0, 0))
     add("C7", "Device:C", "10u", C1206, {"1": "+5V", "2": "GND"}, pw, place=("C7", 0, 0, 0))
+    # Prototype power: with the power section unfitted, USB powers the dev board
+    # and a shunt on J16 lets its own 3.3 V regulator feed our +3V3 rail. Never
+    # fit the shunt with U6 fitted: two regulators would drive one rail.
+    add("J16", "Connector_Generic:Conn_01x02", "3V3 from dev board", "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical",
+        {"1": "3V3_DEV", "2": "+3V3"}, pw, place=("J16", 0, 0, 0))
     add("C3", "Device:C", "10u", C1206, {"1": "+3V3", "2": "GND"}, pw, place=("C3", 0, 0, 0))
     add("L2", "Device:FerriteBead_Small", "600R@100MHz", "Inductor_SMD:L_0805_2012Metric", {"1": "+3V3", "2": "3V3_AUDIO"}, pw,
         place=("L2", 0, 0, 0))
@@ -680,6 +687,16 @@ def board(parts, root):
         t.SetLayer(pn.Dwgs_User)
         t.SetPosition(mm(it.x + it.w / 2, it.y + 3))
         t.SetTextSize(pn.VECTOR2I_MM(1.5, 1.5))
+        b.Add(t)
+
+    j16 = boxes["J16"]  # the warning goes on the board itself
+    for i, line in enumerate(("DEV 3V3", "NOT WITH U6")):
+        t = pn.PCB_TEXT(b)
+        t.SetText(line)
+        t.SetLayer(pn.F_SilkS)
+        t.SetTextSize(pn.VECTOR2I_MM(1.0, 1.0))
+        t.SetTextThickness(pn.FromMM(0.15))
+        t.SetPosition(mm(j16.x - 6.0, j16.y + 1.6 + i * 1.8))
         b.Add(t)
 
     def zone(layer, pts, netname=None, keepout=False, name=""):

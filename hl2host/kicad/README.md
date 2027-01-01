@@ -29,9 +29,7 @@ Edit the script, not the files here, then regenerate and check:
   on both inner layers (87% of the board: all but the antenna keepout, the
   edge margin and hole clearances), ground pours on the outer layers, a rule
   area over the WiFi antenna on all four layers, module outlines on Dwgs.User. DRC: schematic parity clean, no
-  unrouted or copper errors; silkscreen overlaps and one starved thermal
-  left (an outer-pour spoke on J2's ground pin, crowded by routed tracks;
-  the pin also joins both inner planes, so it is grounded anyway).
+  unrouted or copper errors; silkscreen overlaps left.
 - **Buck regulator** (U5 with L1, C6, C12, C9, R5, R6, R8, R9, C10, L3, C2,
   C13, C14, R3, R4): laid out pad by pad around U5 by `kicad_gen.py`
   (`BUCK_AT`, `BUCK_PADS`), with its critical copper drawn there and locked
@@ -47,6 +45,14 @@ Edit the script, not the files here, then regenerate and check:
   parts are their courtyards and must be moved with it. See
   [buck_layout.md](buck_layout.md) for the layout rules it follows and
   what is still wrong with it.
+- **Prototype build**: the power section (13.8 V input, buck, LDO, D3) can
+  be left off. USB into the dev board then powers everything: a shunt on
+  J16 joins the dev board's 3V3 pins (net 3V3_DEV) to our +3V3 rail, so its
+  own 1117-type regulator feeds the audio board, displays, W5500 and
+  expanders. 21 parts to fit, 8 of them SMD (U3, U4 and six 0805/1206
+  passives). The silkscreen by J16 says "NOT WITH U6": take the shunt off
+  in the full build, or two regulators drive one rail. See
+  [BOM.md](BOM.md) for both builds' part lists.
 - **Routing**: autorouted by Freerouting 2.6.0 (`kicad_route.py`), not by
   hand (apart from the buck's locked copper), so it is a demonstration,
   not a layout to build. Net classes from

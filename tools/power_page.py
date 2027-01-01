@@ -378,7 +378,7 @@ tr.sum td{{font-weight:800}}
 <section class="band">
 <h2>Notes</h2>
 <ul>
-<li>The dev board's own 3V3 pins are not connected to our 3.3 V rail. Two regulators driving one rail fight each other.</li>
+<li>The dev board's own 3V3 pins reach our 3.3 V rail only through a shunt on J16, for the prototype build with the power section unfitted: USB then powers everything, the dev board's regulator feeding our rail. Never fit that shunt with U6 fitted: two regulators driving one rail fight each other.</li>
 <li>With only USB plugged in, the ESP32 runs but our 3.3 V rail is off. Its pins can then feed the unpowered chips through their protection diodes. Flashing alone is fine (the firmware isn't driving the pins yet), but run the firmware with 13.8 V connected.</li>
 <li>Never ground the headphone jack's sleeve: the audio board's output is capless and its sleeve sits at about 1.6 V.</li>
 <li>The ESP32 clocks U5 at 40 MHz / N, N from 40 to 100 (1 MHz down to 400 kHz). The LEDC makes it from the crystal-locked 80 MHz with a whole-number divider, so there is no jitter: each harmonic is one exact line, at a frequency the firmware knows.</li>

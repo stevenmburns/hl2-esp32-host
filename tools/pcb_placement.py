@@ -109,6 +109,7 @@ def placement():
     it.append(Item("U6", "LD1117-3.3, SOT-223", "pwr", 32.5, 18.2, 7.0, 7.5, "pcb", 1.8))
     it.append(Item("C3", "10u, 1206", "pwr", 26.9, 21.8, 4.5, 2.5, "pcb", 1.8))
     it.append(Item("L2", "Ferrite bead for the audio board, 0805", "pwr", 57.0, 10.0, 3.2, 1.8, "pcb", 1.0))
+    it.append(Item("J16", "3V3 from dev board (prototype), 1x2 header + shunt", "pwr", 58.2, 60.8, 2.54, 5.08, "pcb", 8.5))
 
     # --- cables to the front panel (JST-XH), right side ---
     l7, d = xh(7)
