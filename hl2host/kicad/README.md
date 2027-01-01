@@ -90,7 +90,8 @@ Edit the script, not the files here, then regenerate and check:
   4 layers 1 oz $8.00, 4 layers 2 oz $44.40; lead-free HASL adds $5.30 on
   4 layers. The 2-layer, 2 oz version is kept on branch `kicad-trial-2layer`.
   With assembly of every SMD part (`jlcpcb/bom_full.csv`) on all 5 boards,
-  JLCPCB's total was $97.58 (2026-12-31).
+  JLCPCB's total was $97.58; the prototype build (`bom_prototype.csv`)
+  came to $43.38 (both 2026-12-31, 5 boards assembled).
 - **Gerbers** (`gerbers/`): copper, mask, silkscreen, paste, outline and
   drill, from `kicad-cli pcb export gerbers` / `export drill`.
 - **Library**: `hl2host.kicad_sym` holds LMR38020F (KiCad has no symbol for
