@@ -61,7 +61,7 @@ def placement():
                    edge="left", note="USB connectors on the left edge (1 mm overhang)"))
     it.append(Item("U1a", "WROOM-1 antenna end", "dev", DEV_X + DEV_L, DEV_Y + 3.7, 7.1, 18.0, "module", 14))
     it.append(Item("U2", "Teensy audio board Rev D", "audio", 63.0, 7.0, 37.0, 35.6, "module", 14,
-                   edge="right", note="rows vertical; turn it so the headphone jack faces the right edge"))
+                   edge="right", note="rows vertical, component side up; the headphone jack sits at the GND/0/VIN end (top left) and points off the top edge"))
     # DIYables W5500 module, 53.34 x 26.67 mm (its Fritzing part), plugged face
     # down into J15. Its header sits 1.77 mm in from the far end and 1.78 mm up
     # from one long edge; the RJ45 jack (16.9 mm long, pointing down here) covers
@@ -285,7 +285,7 @@ td:nth-child(3),td:nth-child(4){{white-space:nowrap;font-variant-numeric:tabular
 <main>
 <section class="band">
 <h1>HL2 host on a 100 x 100 mm PCB</h1>
-<p class="lede">Every part drawn to scale, to check the fit before laying the board out in KiCad. Connectors to the outside world sit on the rear (left) edge; the headphone jack and the cables to the front panel are on the right.</p>
+<p class="lede">Every part drawn to scale, to check the fit before laying the board out in KiCad. Connectors to the outside world sit on the rear (left) edge; the cables to the front panel are on the right, and the headphone jack points off the top edge.</p>
 <div class="stats">{stat_html}</div>
 {warn}
 </section>
@@ -306,7 +306,7 @@ td:nth-child(3),td:nth-child(4){{white-space:nowrap;font-variant-numeric:tabular
 <h2>Assumptions</h2>
 <ul>
 <li>Dev board: Espressif's v1.0 PCB drawing gives 62.74 x 25.40 mm, header rows 22.86 mm (0.9") apart, pin 22 8.00 mm from the USB end. The WROOM module overhangs the far end by about 7 mm, which puts its antenna mid-board, so there's a no-copper keepout under it.</li>
-<li>Teensy audio board Rev D: about 37 x 35.6 mm (retailer figure), pins on the Teensy 4.0 footprint (two rows of 14, 0.6" apart). I don't know which end the headphone jack is on: turn the board so the jack faces the right edge.</li>
+<li>Teensy audio board Rev D: about 37 x 35.6 mm (retailer figure), pins on the Teensy 4.0 footprint (two rows of 14, 0.6" apart). The headphone jack is at the GND / 0 / VIN end of the rows, past the 0-12 row, opening outward (PJRC's Rev D photos). Plugged in component side up, that end is at the top: the jack points off the top edge.</li>
 <li>W5500 module: the common blue module with an RJ45 jack and a 2 x 5 header, about 55 x 28 mm (third-party figure). Measure yours.</li>
 <li>Power parts follow docs/power.html. They and the passives are SMD where they're easy to hand-solder: SOIC-16, HSOIC-8, SOT-223, SMA, 0603 to 1210. U5's thermal pad needs a via or two to the ground plane: solder it with hot air, or through a hole drilled under it. Only the screw terminal and the headers are through-hole.</li>
 <li>R9 carries the buck's sync clock from GPIO7 on the dev board to U5's RT/SYNC pin. Run that trace over unbroken ground and away from the audio board.</li>

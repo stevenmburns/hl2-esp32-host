@@ -113,10 +113,13 @@ script passes `--usage_and_diagnostic_data.disable_analytics=true`.
 
 ## Not checked, and must be before ordering
 
-- Module pin orders. The audio board is PJRC's Rev D (Teensy 4.x). Its
-  signal pins match PJRC's table (TX 7, RX 8, SDA 18, SCL 19, LRCLK 20,
-  BCLK 21, MCLK 23), but the header rows' physical positions and its 3.3 V
-  and GND pins follow the Teensy 4.0 outline and aren't confirmed.
+- Audio board (J13, J14): PJRC's Rev D (Teensy 4.x). Its signal pins match
+  PJRC's table (TX 7, RX 8, SDA 18, SCL 19, LRCLK 20, BCLK 21, MCLK 23), and
+  PJRC's Rev D photos confirm the rows: GND, 0-12 on one and 5V, G, 3V,
+  23-13 on the other, both counted from the headphone-jack end. It plugs in
+  component side up with that end at the top, so the jack points off the
+  top edge. The rows' 0.6" spacing is from the Teensy 4.0 outline, not
+  measured.
 - W5500 connector (J15): confirmed against the module (DIYables-style). The
   module numbers its 2x5 header by column (1-5: NC, INT, RST, GND, 5V; 6-10:
   SCLK, SCS, MOSI, MISO, 3.3V); J15 numbers across the rows, so the netlist
